@@ -217,7 +217,8 @@ async function callReadOperationPaginated(
       truncated = true;
       break;
     }
-    offset += batch.length;
+    // World favorites combine two slices, each with its own limit of n (see docs/spec-drift.md).
+    offset += operationId === 'getFavoritedWorlds' ? pageSize : batch.length;
   }
 
   const sliced = collected.slice(0, maxItems);

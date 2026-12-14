@@ -108,11 +108,13 @@ IDs exactly matched the concatenation of `GET /favorites` with `type=world` and
 and three VRC+ entries. Additional offsets matched the per-type slices, including `n=2,offset=2`
 returning two ordinary and one VRC+ entry.
 
-These dated observations support the existing paginator's offset advance by requested page
-size, rather than combined response length. They do not establish behavior for every filter,
-sort, or account. No favorite was added or removed. The spec's generic number-of-objects
-wording needs endpoint-specific clarification; changing shared pagination parameters is not
-justified. PR114's later routing tests do not constitute a repeat of this live experiment.
+`getFavoritedWorlds` advances the offset by the requested page size for both slices. In a
+[local replay](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/test/core/read-tools.test.ts)
+on 2026-12-14 with ten favorites of each type
+and `n=2`, advancing by the combined response length returned 12 of 20 and reported the list
+as complete. Advancing by two returned all 20. Other endpoints can still advance by the row
+count when a short page explicitly reports `hasNext: true`. The replay used synthetic data.
+The last documented live check was in September and did not cover every filter or sort.
 
 ### Invite request `instanceId` needs the full location
 

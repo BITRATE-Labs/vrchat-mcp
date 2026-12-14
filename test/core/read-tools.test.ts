@@ -62,6 +62,35 @@ describe('read tools', () => {
     });
   });
 
+  it.each([10, 3])(
+    'pages 10 ordinary and %i VRC+ world favorites without skipping either collection',
+    async (plusCount) => {
+      process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
+      const ordinary = Array.from({ length: 10 }, (_, i) => `world-${i}`);
+      const plus = Array.from({ length: plusCount }, (_, i) => `plus-${i}`);
+      const offsets: number[] = [];
+      vi.mocked(callOperation).mockImplementation(({ params }) => {
+        const offset = Number(params?.offset);
+        const end = offset + Number(params?.n);
+        offsets.push(offset);
+        return Promise.resolve({
+          url: 'https://api.vrchat.cloud/api/1/worlds/favorites',
+          data: [...ordinary.slice(offset, end), ...plus.slice(offset, end)],
+        });
+      });
+
+      const result = await callReadOperation(
+        'getFavoritedWorlds',
+        {},
+        { page: { size: 2, maxItems: 30 } }
+      );
+      const expected = [...ordinary, ...plus];
+      expect(result.page).toMatchObject({ items: expected.length, truncated: false });
+      expect(offsets).toEqual([0, 2, 4, 6, 8, 10]);
+      expect(result.data).toEqual(expect.arrayContaining(expected));
+    }
+  );
+
   it('uses the operation page maximum to continue a full active-instance page', async () => {
     process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
     vi.mocked(callOperation)
