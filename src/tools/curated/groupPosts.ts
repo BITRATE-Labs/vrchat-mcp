@@ -27,7 +27,7 @@ export function registerCuratedGroupPostTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.group.posts.recent'),
     {
-      description: 'List recent posts for a group (read-only).',
+      description: 'List recent posts for a group.',
       inputSchema: GroupPostsRecentInputSchema,
       outputSchema: GroupPostsRecentOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -72,7 +72,7 @@ export function registerCuratedGroupPostTools(server: McpServer): void {
     toolName('vrchat.group.post.create'),
     {
       description:
-        'Create a group post (announcement). Does not notify members unless sendNotification is true.',
+        'Post to a group. Set sendNotification to alert members.',
       inputSchema: GroupPostCreateInputSchema,
       outputSchema: GroupPostWriteOutputSchema,
       annotations: writeToolAnnotations,
@@ -119,7 +119,7 @@ export function registerCuratedGroupPostTools(server: McpServer): void {
     toolName('vrchat.group.post.update'),
     {
       description:
-        'Update a group post. Omitted fields keep their current values; pass roleIds: [] to clear role restrictions. VRChat replaces the whole post on edit, so this reads the most recent 300 posts to recover the fields you did not send. If the post is older than that window, supplying title, text, and visibility still lets the edit land, but it cannot preserve roleIds or imageId and the response reports mergedFromExisting: false. Editing does not re-notify members unless sendNotification is true.',
+        'Edit a group post. Only the newest 300 retain omitted fields. Older posts require title, text and visibility and may lose roles or images. Use roleIds=[] to clear roles and sendNotification=true to notify again.',
       inputSchema: GroupPostUpdateInputSchema,
       outputSchema: GroupPostWriteOutputSchema,
       annotations: writeToolAnnotations,
@@ -166,7 +166,7 @@ export function registerCuratedGroupPostTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.group.post.delete'),
     {
-      description: 'Delete a group post. Members already notified about it are not un-notified.',
+      description: 'Delete a group post. Sent notices remain.',
       inputSchema: GroupPostDeleteInputSchema,
       outputSchema: GroupPostWriteOutputSchema,
       annotations: destructiveToolAnnotations,

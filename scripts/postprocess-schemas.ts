@@ -27,28 +27,37 @@ content = content.replace(
   'const NotificationEmpty = z.object({}).strict();'
 );
 
-// Upstream declares nullable ID references, but openapi-zod-client 1.18.3 drops
-// their nullable siblings. Retain these until generated validators preserve nulls.
-content = content.replace(
-  /(const CalendarEvent = z[\s\S]*?\n\s+imageId: )FileID\.optional\(\)(,)/,
-  '$1FileID.nullish()$2'
-);
-content = content.replace(
-  /(const Instance = z[\s\S]*?\n\s+categoryId: )InstanceCategoryID\.optional\(\)(,)/,
-  '$1InstanceCategoryID.nullish()$2'
-);
-content = content.replace(
-  /(const Group = z[\s\S]*?\n\s+transferTargetId: )UserID(,)/,
-  '$1UserID.nullish()$2'
-);
-content = content.replace(
-  /(const GroupPost = z[\s\S]*?\n\s+editorId: )UserID(,)/,
-  '$1UserID.nullish()$2'
-);
-content = content.replace(
-  /(const GroupPost = z[\s\S]*?\n\s+imageId: )FileID(,)/,
-  '$1FileID.nullish()$2'
-);
+// openapi-zod-client 1.18.3 ignores nullable siblings of $ref. Work only on
+// simple references declared nullable by this input, within their own model.
+type Property = { $ref?: string; nullable?: boolean };
+type Model = { properties?: Record<string, Property> };
+function preserveNullableRefs(source: string, models: Record<string, Model>): string {
+  return source
+    .split(/(?=^const \w+ = )/m)
+    .map((block) => {
+      const name = /^const (\w+) = /.exec(block)?.[1];
+      const props = name && models[name]?.properties;
+      if (!props) return block;
+      return block.replace(
+        /\b(\w+): (\w+)(\.optional\(\))?(?=[, }]|\.default\()/g,
+        (original: string, field: string, ref: string, optional?: string) => {
+          const property = props[field];
+          if (!property?.nullable || property.$ref !== '#/components/schemas/' + ref)
+            return original;
+          return field + ': ' + ref + (optional ? '.nullish()' : '.nullable()');
+        }
+      );
+    })
+    .join('');
+}
+
+const specPath = process.argv[3];
+if (specPath) {
+  const spec = JSON.parse(await readFile(specPath, 'utf8')) as {
+    components: { schemas: Record<string, Model> };
+  };
+  content = preserveNullableRefs(content, spec.components.schemas);
+}
 
 // Live GET /worlds/favorites still returns full packages with created_at:null
 // (reproduced 2026-09-08). Search uses LimitedUnityPackage, not this workaround.

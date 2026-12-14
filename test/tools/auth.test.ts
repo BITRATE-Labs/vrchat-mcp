@@ -38,6 +38,14 @@ describe('auth tools', () => {
 
       const valid = await client.callTool({ name });
       expect(valid.structuredContent).toMatchObject({ loggedIn: false });
+
+      const pending = { loggedIn: false, pendingTwoFactor: 'emailOtp' } as const;
+      getStatus.mockReturnValue(pending);
+      const waiting = await client.callTool({ name });
+      expect(waiting.structuredContent).toEqual(pending);
+      expect(waiting.content).toEqual([
+        { type: 'text', text: expect.stringContaining('email code') as string },
+      ]);
     } finally {
       await client.close();
       await server.close();

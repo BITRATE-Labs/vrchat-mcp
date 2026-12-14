@@ -16,6 +16,8 @@ This is the human-oriented overview for how to use the tool surface. The full, g
 
 Tool names, tool descriptions, argument names, argument descriptions, and schema structure consume model context. Run `npm run metrics:tool-budget` to report the estimated default tool metadata token budget, category breakdown, initial tool-list cost, full schema cost, repeated argument-description hotspots, blank tool-description coverage, argument-description coverage, and the largest tools by metadata size. CI includes this in `npm run metrics`; keep the budget from drifting upward unless the extra guidance is worth the context cost.
 
+Version 0.1.18 keeps the existing input, output and total token ceilings while allowing 77 tools and 505 top-level arguments. The additional tools cover instance options, discovery, announcements and V2 notifications. Use `vrchat_operations` with `view: "all"` to see replacements and disabled endpoints. Generic writes send JSON. Photo invites, prints and other multipart-only operations require a dedicated client.
+
 ## MCP resources
 
 - `vrchat://friends/changes{?after,limit}` - delta feed for friend updates.

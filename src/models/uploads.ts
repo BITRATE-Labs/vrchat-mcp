@@ -7,7 +7,7 @@ export const GalleryImageUploadInputSchema = z
       .string()
       .min(1)
       .describe(
-        'Absolute path to a static PNG inside uploads.allowedRoots. The image must be 65-2048 pixels per side and no larger than 10 MiB.'
+        'Absolute path under uploads.allowedRoots. Static PNG, 65-2048 px per side, up to 10 MiB.'
       ),
   })
   .strict();

@@ -19,7 +19,7 @@ export function registerVrcxGamelogTools(server: McpServer): void {
     toolName('vrcx.gamelog.world_visits.recent'),
     {
       description:
-        'List recent world visits from the VRCX gamelog (read-only). This reflects your local VRChat/VRCX activity history.',
+        'List recent world visits from VRCX.',
       inputSchema: VrcxRecentWorldVisitsInputSchema,
       outputSchema: VrcxRecentWorldVisitsOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -58,7 +58,7 @@ export function registerVrcxGamelogTools(server: McpServer): void {
     toolName('vrcx.instances.recent'),
     {
       description:
-        'List recent instance sessions for your active VRCX account (read-only). Derived from VRCX gamelog OnPlayerLeft entries.',
+        'List recent VRCX sessions from OnPlayerLeft entries.',
       inputSchema: VrcxRecentInstanceSessionsInputSchema,
       outputSchema: VrcxRecentInstanceSessionsOutputSchema,
       annotations: readOnlyToolAnnotations,

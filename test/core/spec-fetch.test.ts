@@ -25,6 +25,21 @@ describe('spec fetch', () => {
     clearSpecCache();
   });
 
+  it('uses the reviewed offline API by default, including instance linking', async () => {
+    delete process.env.VRCHAT_MCP_SPEC_URL;
+    const { getSpecIndex } = await import('../../src/core/spec.js');
+    const { operations } = await getSpecIndex();
+    expect(undiciFetch).not.toHaveBeenCalled();
+    expect(operations.get('updateInstance')).toMatchObject({
+      method: 'PUT',
+      path: '/instances/{worldId}:{instanceId}',
+    });
+    expect(operations.get('updateProfile')).toMatchObject({
+      method: 'PUT',
+      path: '/profile/{userId}',
+    });
+  });
+
   it('throws when spec fetch is not ok', async () => {
     vi.mocked(undiciFetch).mockResolvedValueOnce({
       ok: false,

@@ -151,12 +151,17 @@ async function fetchWorldProfileCached(
 
 function applyWorldSummaryOptions(
   summary: WorldSummary,
-  input: { includeTags?: boolean }
+  input: { includeTags?: boolean; includeAiUsage?: boolean }
 ): WorldSummary {
-  if (input.includeTags === true) return summary;
-  const withoutTags = { ...summary };
-  delete withoutTags.tags;
-  return withoutTags;
+  const result = { ...summary };
+  if (input.includeAiUsage) {
+    const labels = summary.tags?.filter((tag) => tag.startsWith('ai_'));
+    if (labels?.length) result.aiLabels = labels;
+  } else {
+    delete result.aiDisclosure;
+  }
+  if (!input.includeTags) delete result.tags;
+  return result;
 }
 
 function extractAccessType(location: string | undefined): string {

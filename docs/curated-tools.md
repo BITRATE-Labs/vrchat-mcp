@@ -42,7 +42,7 @@ Groups and updates (read):
 
 - `vrchat_groups_search`
 - `vrchat_group_profile`
-- `vrchat_group_members`
+- `vrchat_group_members` uses `joinedAt:asc` for full snapshots unless you choose another sort. Check `incomplete`, `duplicateRows`, `missingUserIdRows` and the 10,000-row cap (`truncated`). A changing roster can still omit members. Confirm an individual with `getGroupMember` through `vrchat_read` before acting on an absence.
 - `vrchat_group_posts_recent`
 - `vrchat_group_events_list`
 - `vrchat_group_event_get`
@@ -56,11 +56,13 @@ Worlds (read):
 - `vrchat_world_profile`
 - `vrchat_world_instances_overview`
 
+For world search and favorites, set `includeAiUsage` to get any `ai_*` labels and `aiDisclosure` text returned on that page. To read the author's note, request `fields: ["aiDisclosure", "tags"]` on a world profile. Missing text or labels leave AI use unknown.
+
 Status and presence:
 
 - `vrchat_status_get` (read)
 - `vrchat_status_set` (low-risk write)
-- `vrchat_profile_update` (profile write; status preserved automatically)
+- `vrchat_profile_update` sends bio, links and icon to the public profile endpoint. Pronouns, booping and content filters use the account endpoint and preserve the current status. When changing both, check the result before retrying because the first request can succeed independently.
 
 Status page (read):
 
@@ -68,7 +70,8 @@ Status page (read):
 
 Notifications (read):
 
-- `vrchat_notifications_recent`
+- `vrchat_notifications_recent` filters friend requests, invites and messages locally.
+- `vrchat_notifications_v2` checks group and event notices in one recent window. The default is 50 and the maximum is 100. `scanned` counts notices before filters. `totalNotifications` counts matches. `limitReached` means older notices may exist. A notification ID is separate from a group or calendar ID.
 
 Local VRCX (read, optional):
 
@@ -92,9 +95,15 @@ Events and calendar (write):
 - `vrchat_event_update`
 - `vrchat_event_delete`
 
+Instance discovery (read):
+
+- `vrchat_instance_options` lists the available category and vibe IDs.
+- `vrchat_instances_discover` filters discoverable instances by world, group, region, occupancy and other options. Results include a VRChat launch link and can reorder between requests. A missing capacity or access field leaves availability unknown. The link does not grant access.
+
 Instances and invites (write):
 
-- `vrchat_instance_create`
+- `vrchat_instance_create` supports descriptions, language tags, a category and up to three vibes. If a creation or link returns `status: "accepted"` with a warning, check the instance before trying again.
+- `vrchat_instance_announce` previews a message for one group instance. Check the destination and text, then set `send: true` to post. The tool checks group ownership and the configured allowlist on both calls.
 - `vrchat_instance_link_event`
 - `vrchat_invite`
 - `vrchat_invite_user`

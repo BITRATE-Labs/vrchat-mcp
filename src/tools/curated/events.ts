@@ -38,7 +38,7 @@ export function registerCuratedEventTools(server: McpServer): void {
     toolName('vrchat.events.discover'),
     {
       description:
-        'Discover public calendar events with optional category/tag filters (read-only).',
+        'Find public events by category or tag.',
       inputSchema: EventsDiscoverInputSchema,
       outputSchema: EventsDiscoverOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -77,7 +77,7 @@ export function registerCuratedEventTools(server: McpServer): void {
     toolName('vrchat.events.upcoming'),
     {
       description:
-        'List calendar events in the upcoming window (read-only). Defaults to the next 7 days.',
+        'List upcoming events (default 7 days).',
       inputSchema: EventsUpcomingInputSchema,
       outputSchema: EventsUpcomingOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -111,7 +111,7 @@ export function registerCuratedEventTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.events.search'),
     {
-      description: 'Search calendar events by term (read-only).',
+      description: 'Search calendar events by term.',
       inputSchema: EventsSearchInputSchema,
       outputSchema: EventsSearchOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -244,7 +244,7 @@ export function registerCuratedEventTools(server: McpServer): void {
     toolName('vrchat.event.delete'),
     {
       description:
-        'Delete a group calendar event after verifying whether the target is an occurrence or series.',
+        'Check target kind and delete a group event.',
       inputSchema: CalendarEventDeleteSchema,
       outputSchema: CalendarEventWriteOutputSchema,
       annotations: destructiveToolAnnotations,

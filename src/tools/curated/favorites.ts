@@ -23,7 +23,7 @@ export function registerCuratedFavoriteTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.favorites'),
     {
-      description: 'Read favorites, favorite groups, limits, or favorited avatars with compact outputs (read-only).',
+      description: 'List favorites, groups, limits or saved avatars.',
       inputSchema: FavoritesReadInputSchema,
       outputSchema: FavoritesReadOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -86,7 +86,7 @@ export function registerCuratedFavoriteTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.favorite.remove'),
     {
-      description: 'Remove a favorite by favorite record ID. Use vrchat_favorites to look up favoriteRecordId first.',
+      description: 'Remove a favorite by favoriteRecordId from vrchat_favorites.',
       inputSchema: FavoriteRemoveInputSchema,
       outputSchema: FavoriteWriteOutputSchema,
       annotations: destructiveToolAnnotations,

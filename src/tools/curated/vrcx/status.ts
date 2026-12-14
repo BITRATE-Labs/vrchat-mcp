@@ -14,7 +14,7 @@ export function registerVrcxStatusTool(server: McpServer): void {
     toolName('vrcx.db.status'),
     {
       description:
-        'Detect VRCX on this machine and report database path, active user, and DB version (read-only).',
+        'Check the local VRCX database and active user.',
       inputSchema: VrcxStatusInputSchema,
       outputSchema: VrcxStatusOutputSchema,
       annotations: readOnlyToolAnnotations,

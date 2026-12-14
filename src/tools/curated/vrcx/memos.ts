@@ -21,7 +21,7 @@ export function registerVrcxMemoTools(server: McpServer): void {
   server.registerTool(
     toolName('vrcx.memos.user.get'),
     {
-      description: 'Get a VRCX user memo by userId (read-only).',
+      description: 'Get a VRCX user memo by userId.',
       inputSchema: VrcxUserMemoInputSchema,
       outputSchema: VrcxUserMemoOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -56,7 +56,7 @@ export function registerVrcxMemoTools(server: McpServer): void {
   server.registerTool(
     toolName('vrcx.memos.world.get'),
     {
-      description: 'Get a VRCX world memo by worldId (read-only).',
+      description: 'Get a VRCX world memo by worldId.',
       inputSchema: VrcxWorldMemoInputSchema,
       outputSchema: VrcxWorldMemoOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -91,7 +91,7 @@ export function registerVrcxMemoTools(server: McpServer): void {
   server.registerTool(
     toolName('vrcx.memos.avatar.get'),
     {
-      description: 'Get a VRCX avatar memo by avatarId (read-only).',
+      description: 'Get a VRCX avatar memo by avatarId.',
       inputSchema: VrcxAvatarMemoInputSchema,
       outputSchema: VrcxAvatarMemoOutputSchema,
       annotations: readOnlyToolAnnotations,

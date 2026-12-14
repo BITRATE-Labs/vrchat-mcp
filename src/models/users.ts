@@ -97,14 +97,14 @@ export const UserProfileOutputSchema = z.object({
   vrcxMemo: VrcxMemoSchema.optional(),
 });
 
-export const ProfileUpdateInputSchema = schemas.UpdateUserRequest.pick({
-  bio: true,
-  bioLinks: true,
-  pronouns: true,
-  userIcon: true,
-  isBoopingEnabled: true,
-  contentFilters: true,
-}).strict();
+export const ProfileUpdateInputSchema = z.strictObject({
+  ...schemas.UpdateProfileRequest.pick({ bio: true, bioLinks: true, userIcon: true }).shape,
+  ...schemas.UpdateUserRequest.pick({
+    pronouns: true,
+    isBoopingEnabled: true,
+    contentFilters: true,
+  }).shape,
+});
 
 export const PROFILE_UPDATE_FIELDS = [
   ...DEFAULT_SELF_FIELDS,

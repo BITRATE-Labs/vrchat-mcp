@@ -271,7 +271,7 @@ async function callReadOperationPaginated(
     items: sliced.length,
     pageSize,
     offsetStart: startOffset,
-    truncated,
+    truncated: truncated || collected.length > sliced.length,
   };
 
   return buildReadResponse({ data, options, url: firstUrl, page: pageInfo });

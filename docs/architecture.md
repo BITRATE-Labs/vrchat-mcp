@@ -11,7 +11,9 @@ This server is organized by responsibility so each file stays small and focused.
 
 ## Core API plumbing (`src/core/`)
 
-- `spec.ts` loads and caches the VRChat OpenAPI spec.
+- `spec.ts` indexes the [bundled community API](spec-drift.md) on demand. An explicit `spec.url` or `VRCHAT_MCP_SPEC_URL` override can load a trusted file or URL.
+- `operationPolicy.ts` blocks account and credential endpoints and keeps selected writes behind their curated tools. `generatedToolOverrides.ts` maps those operations to the tools that replace them.
+- `src/usage/` optionally counts curated reads in a local database. The CLI can inspect or reset it. There is no reporting endpoint.
 - `client.ts` executes API operations with auth + headers and enforces write gating. On a 401 it asks `src/auth/autoLogin.ts` for one opt-in headless re-login and retries the request once.
 - `readTools.ts` provides read-only helpers (pagination, field selection, shaping).
 - `readToolRegistry.ts` registers auto-generated GET tools from the spec.

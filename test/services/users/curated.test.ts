@@ -118,30 +118,56 @@ describe('users curated service', () => {
     expect(result).toMatchObject({ ok: false, reason: 'Unable to resolve current user id.' });
   });
 
-  it('updates profile while preserving current status', async () => {
-    vi.mocked(callReadOperation).mockResolvedValueOnce({
-      data: {
-        id: 'usr_self',
-        status: 'ask me',
-        statusDescription: 'busy',
-      },
-    });
-    vi.mocked(callOperation).mockResolvedValueOnce({
-      data: { id: 'usr_self', bio: 'Hello', status: 'ask me' },
-    });
-
-    const result = await updateProfile({ bio: 'Hello' });
+  it('routes public profile fields to updateProfile without writing a status', async () => {
+    vi.mocked(callReadOperation).mockResolvedValueOnce({ data: { id: 'usr_self' } });
+    vi.mocked(callOperation).mockResolvedValueOnce({ data: { bio: 'Hello' } });
+    const changes = { bio: 'Hello', bioLinks: [], userIcon: '' };
+    const result = await updateProfile(changes);
     expect(callReadOperation).toHaveBeenCalledWith('getCurrentUser', {}, undefined);
+    expect(callOperation).toHaveBeenCalledTimes(1);
     expect(callOperation).toHaveBeenCalledWith({
-      operationId: 'updateUser',
+      operationId: 'updateProfile',
       params: { userId: 'usr_self' },
-      body: {
-        bio: 'Hello',
-        status: 'ask me',
-        statusDescription: 'busy',
-      },
+      body: changes,
     });
-    expect(result).toMatchObject({ userId: 'usr_self' });
+    expect(result).toMatchObject({ userId: 'usr_self', user: { id: 'usr_self', bio: 'Hello' } });
+  });
+
+  it('preserves status for account fields and does not overwrite the new bio with stale data', async () => {
+    const current = { id: 'usr_self', status: 'ask me', statusDescription: 'busy' };
+    vi.mocked(callReadOperation).mockResolvedValueOnce({ data: current });
+    vi.mocked(callOperation)
+      .mockResolvedValueOnce({ data: { bio: 'Hello' } })
+      .mockResolvedValueOnce({ data: { ...current, bio: 'Old', pronouns: 'they' } });
+    const result = await updateProfile({ bio: 'Hello', pronouns: 'they', isBoopingEnabled: false });
+    expect(callOperation).toHaveBeenNthCalledWith(1, {
+      operationId: 'updateProfile',
+      params: { userId: current.id },
+      body: { bio: 'Hello' },
+    });
+    expect(callOperation).toHaveBeenNthCalledWith(2, {
+      operationId: 'updateUser',
+      params: { userId: current.id },
+      body: { pronouns: 'they', isBoopingEnabled: false, status: 'ask me', statusDescription: 'busy' },
+    });
+    expect(result.user).toMatchObject({ bio: 'Hello', pronouns: 'they', status: 'ask me' });
+  });
+
+  it('checks the current status before either write in a mixed update', async () => {
+    vi.mocked(callReadOperation).mockResolvedValueOnce({ data: { id: 'usr_self' } });
+    await expect(updateProfile({ bio: 'Hello', pronouns: '' })).rejects.toThrow('current status');
+    expect(callOperation).not.toHaveBeenCalled();
+  });
+
+  it('warns when only the public part of a mixed update is confirmed', async () => {
+    vi.mocked(callReadOperation).mockResolvedValueOnce({ data: { id: 'usr_self', status: 'active' } });
+    vi.mocked(callOperation)
+      .mockResolvedValueOnce({ data: { bio: 'Hello' } })
+      .mockRejectedValueOnce(new Error('timeout'));
+    await expect(updateProfile({ bio: 'Hello', pronouns: '' })).rejects.toThrow(
+      'public profile update succeeded',
+    );
+    expect(callOperation).toHaveBeenCalledTimes(2);
   });
 
   it('rejects profile update when no fields are provided', async () => {

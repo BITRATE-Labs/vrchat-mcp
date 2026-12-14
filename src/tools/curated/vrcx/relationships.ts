@@ -19,7 +19,7 @@ export function registerVrcxRelationshipTools(server: McpServer): void {
     toolName('vrcx.user.relationship.summary'),
     {
       description:
-        'Summarize your relationship history with a user using VRCX logs: time spent, join count, and last seen (read-only).',
+        'Summarize VRCX time together, joins and last seen.',
       inputSchema: VrcxUserRelationshipSummaryInputSchema,
       outputSchema: VrcxUserRelationshipSummaryOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -62,7 +62,7 @@ export function registerVrcxRelationshipTools(server: McpServer): void {
     toolName('vrcx.user.relationship.sessions'),
     {
       description:
-        'List recent shared instance sessions with a user from VRCX logs (read-only). Use this for deep history; results are limited by default.',
+        'List recent VRCX sessions shared with a user.',
       inputSchema: VrcxUserRelationshipSessionsInputSchema,
       outputSchema: VrcxUserRelationshipSessionsOutputSchema,
       annotations: readOnlyToolAnnotations,

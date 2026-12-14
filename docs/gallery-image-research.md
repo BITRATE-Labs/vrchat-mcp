@@ -30,7 +30,7 @@ pixels or replacing an existing image. Sources: [curated upload registration](..
 | Delete entire group gallery | `vrchat_delete`, `deleteGroupGallery` | `groupId`, `groupGalleryId`; broader than removing one image. |
 
 Operation names and routes: [tool catalog](tools.md). Detailed local request shapes and endpoint
-descriptions: [community spec](../specs/vrchat-openapi.yaml), sections `/files`, `/file/{fileId}`,
+descriptions: [community spec](../src/generated/vrchat-openapi.json), sections `/files`, `/file/{fileId}`,
 `/files/order`, and `/groups/{groupId}/galleries/...`. The spec is gitignored and may not exist on a
 fresh checkout. Tracked schemas preserve the [gallery request and response types](../src/generated/vrchat-schemas.ts),
 including separate `GroupGalleryImage.id` and `GroupGalleryImage.fileId` fields. These are source
@@ -56,7 +56,7 @@ The generic file pipeline includes `createFileVersion`, `startFileDataUpload`, a
 `finishFileDataUpload`, but their existence does **not** establish a supported personal-gallery
 image replacement workflow. Whether the live gallery accepts such replacements, whether consumers
 follow a new version, and whether references survive replacement are unverified. Sources:
-[file operation catalog](tools.md) and [local spec](../specs/vrchat-openapi.yaml).
+[file operation catalog](tools.md) and [local spec](../src/generated/vrchat-openapi.json).
 
 A possible replacement workflow is to edit a local image, upload it as a new file, and update the
 consumer or group gallery entry to reference the new file. This is an inference from the separate
@@ -64,7 +64,7 @@ upload/add/delete operations, not a verified atomic edit feature. Existing perso
 should not be treated as equivalent to group-gallery removal; effects on posts, events, other
 references, and orphan cleanup remain unverified. Sources:
 [upload result schema](../src/models/uploads.ts), [group image schema](../src/generated/vrchat-schemas.ts),
-and [local endpoint descriptions](../specs/vrchat-openapi.yaml).
+and [local endpoint descriptions](../src/generated/vrchat-openapi.json).
 
 ## Connected runtime differs from this checkout
 

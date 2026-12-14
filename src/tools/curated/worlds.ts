@@ -27,7 +27,7 @@ export function registerCuratedWorldTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.worlds.search'),
     {
-      description: 'Search worlds by name and return compact results (read-only).',
+      description: 'Search worlds by name and return compact results.',
       inputSchema: WorldSearchInputSchema,
       outputSchema: WorldSearchOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -65,7 +65,7 @@ export function registerCuratedWorldTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.worlds.favorites'),
     {
-      description: 'List favorited worlds with compact results (read-only).',
+      description: 'List favorited worlds with compact results.',
       inputSchema: WorldFavoritesInputSchema,
       outputSchema: WorldFavoritesOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -98,7 +98,7 @@ export function registerCuratedWorldTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.world.profile'),
     {
-      description: 'Get a world profile by worldId or name (read-only).',
+      description: 'Get a world by ID or name. For AI usage, request fields aiDisclosure and tags.',
       inputSchema: WorldProfileInputSchema,
       outputSchema: WorldProfileOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -161,7 +161,7 @@ export function registerCuratedWorldTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.world.instances_overview'),
     {
-      description: 'Summarize world instances by access type and region (read-only).',
+      description: 'Summarize world instances by access type and region.',
       inputSchema: WorldInstancesInputSchema,
       outputSchema: WorldInstancesOverviewOutputSchema,
       annotations: readOnlyToolAnnotations,

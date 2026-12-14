@@ -36,6 +36,13 @@ export interface SpecIndex {
 let cachedIndex: SpecIndex | null = null;
 
 async function fetchSpec(specUrl: string) {
+  if (specUrl === 'bundled') {
+    const { default: bundled } = await import('../generated/vrchat-openapi.json', {
+      with: { type: 'json' },
+    });
+    return bundled;
+  }
+
   // Support file paths for tests/offline usage
   const isFilePath = specUrl.startsWith('file:') || /^[A-Za-z]:/.test(specUrl) || specUrl.startsWith('./') || specUrl.startsWith('../') || specUrl.startsWith('/');
   if (isFilePath) {

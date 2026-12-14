@@ -1,14 +1,12 @@
 # Tool Catalog (generated)
 
-Generated: 2026-09-09T15:24:37.431Z
-
-Spec: VRChat API Documentation (1.20.9)
+Spec: VRChat API (1.24.0)
 
 This file is generated without starting the MCP server. It reflects curated tools plus the auto-generated tool catalog (curated read/write replacements are omitted).
 
 ## Curated tools
 ### vrchat_avatar_profile
-Get an avatar profile by avatarId (read-only). (read-only)
+Get an avatar profile by avatarId. (read-only)
 
 Input schema:
 
@@ -66,23 +64,15 @@ Output schema:
       "type": "object",
       "properties": {
         "editedAt": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "memo": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         }
       },
@@ -103,7 +93,7 @@ Output schema:
 ```
 
 ### vrchat_avatar_update
-Edit your own avatar metadata: name, description, releaseStatus, and content tags. Asset fields (assetUrl, unityPackageUrl, unityVersion, version) are unreachable - a bad value there repoints the avatar at the wrong build with no undo. Content tags: content_sex, content_adult, content_violence, content_gore, content_horror. Tags merge rather than replace, so author tags survive; clearContentTags strips every content_* tag, including ones this build does not know. CAUTION - releaseStatus is risky in BOTH directions; confirm intent before changing it. Going public can expose a creators work against their terms, leak a private avatar, or breach VRChats content policy depending on what the avatar contains. Going private breaks the avatar for everyone currently wearing it. Use dryRun to preview. (write, destructive)
+Edit your own avatar metadata. Asset files stay untouched. Preview with dryRun. Confirm releaseStatus changes. Public can expose private or restricted work, and private breaks access for current wearers. Content tags merge. clearContentTags removes every content_* tag, including unknown ones. (write, destructive)
 
 Input schema:
 
@@ -115,7 +105,7 @@ Input schema:
     "avatar": {
       "type": "string",
       "minLength": 1,
-      "description": "Avatar to edit: an avtr_ ID, or the exact name of one of your own avatars."
+      "description": "Your avatar ID or exact name."
     },
     "name": {
       "description": "New name for the avatar.",
@@ -127,7 +117,7 @@ Input schema:
       "type": "string"
     },
     "releaseStatus": {
-      "description": "Publication state. Risky in both directions — see the tool description before changing it.",
+      "description": "Confirm before changing visibility.",
       "type": "string",
       "enum": [
         "public",
@@ -136,7 +126,7 @@ Input schema:
       ]
     },
     "addTags": {
-      "description": "Content tags to add. Merged into the existing tags; nothing else is removed.",
+      "description": "Add these content tags.",
       "minItems": 1,
       "type": "array",
       "items": {
@@ -151,7 +141,7 @@ Input schema:
       }
     },
     "removeTags": {
-      "description": "Content tags to remove. Other tags, including author tags, are left alone.",
+      "description": "Remove these content tags.",
       "minItems": 1,
       "type": "array",
       "items": {
@@ -166,11 +156,11 @@ Input schema:
       }
     },
     "clearContentTags": {
-      "description": "Remove every content_* tag, including any this build does not know about.",
+      "description": "Remove all content_* tags.",
       "type": "boolean"
     },
     "dryRun": {
-      "description": "Compute and return the exact change without writing it.",
+      "description": "Preview without writing.",
       "type": "boolean"
     }
   },
@@ -229,7 +219,7 @@ Output schema:
 ```
 
 ### vrchat_boop
-Send boops to one or many users. Users may be usr_ ids or exact display names. (write)
+Boop users by ID or exact display name. (write)
 
 Input schema:
 
@@ -448,9 +438,10 @@ Input schema:
     "endsAt": {
       "type": "string",
       "format": "date-time",
-      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
     },
     "featured": {
+      "default": false,
       "type": "boolean"
     },
     "guestEarlyJoinMinutes": {
@@ -467,6 +458,7 @@ Input schema:
       "type": "string"
     },
     "isDraft": {
+      "default": true,
       "type": "boolean"
     },
     "languages": {
@@ -499,80 +491,73 @@ Input schema:
       }
     },
     "recurrence": {
-      "anyOf": [
-        {
+      "type": "object",
+      "properties": {
+        "daysOfWeek": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "FR",
+              "MO",
+              "SA",
+              "SU",
+              "TH",
+              "TU",
+              "WE"
+            ]
+          }
+        },
+        "end": {
           "type": "object",
           "properties": {
-            "daysOfWeek": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "FR",
-                  "MO",
-                  "SA",
-                  "SU",
-                  "TH",
-                  "TU",
-                  "WE"
-                ]
-              }
-            },
-            "end": {
-              "type": "object",
-              "properties": {
-                "count": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 9007199254740991
-                },
-                "date": {
-                  "type": "string"
-                },
-                "type": {
-                  "default": "afterDate",
-                  "type": "string",
-                  "enum": [
-                    "afterDate",
-                    "afterOccurrences"
-                  ]
-                }
-              },
-              "required": [
-                "type"
-              ],
-              "additionalProperties": {}
-            },
-            "frequency": {
-              "default": "weekly",
-              "type": "string",
-              "enum": [
-                "daily",
-                "monthly",
-                "weekly",
-                "yearly"
-              ]
-            },
-            "interval": {
+            "count": {
               "type": "integer",
               "minimum": 1,
               "maximum": 9007199254740991
             },
-            "timezone": {
+            "date": {
               "type": "string"
+            },
+            "type": {
+              "default": "afterDate",
+              "type": "string",
+              "enum": [
+                "afterDate",
+                "afterOccurrences"
+              ]
             }
           },
           "required": [
-            "frequency",
-            "interval",
-            "timezone"
+            "type"
           ],
           "additionalProperties": {}
         },
-        {
-          "type": "null"
+        "frequency": {
+          "default": "weekly",
+          "type": "string",
+          "enum": [
+            "daily",
+            "monthly",
+            "weekly",
+            "yearly"
+          ]
+        },
+        "interval": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "timezone": {
+          "type": "string"
         }
-      ]
+      },
+      "required": [
+        "frequency",
+        "interval",
+        "timezone"
+      ],
+      "additionalProperties": {}
     },
     "roleIds": {
       "type": "array",
@@ -587,7 +572,7 @@ Input schema:
     "startsAt": {
       "type": "string",
       "format": "date-time",
-      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
     },
     "tags": {
       "maxItems": 5,
@@ -615,6 +600,8 @@ Input schema:
     "category",
     "description",
     "endsAt",
+    "featured",
+    "isDraft",
     "sendCreationNotification",
     "startsAt",
     "title",
@@ -671,6 +658,11 @@ Output schema:
                   "type": "integer",
                   "minimum": 100,
                   "maximum": 9007199254740991
+                },
+                "waf_code": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
@@ -695,7 +687,7 @@ Output schema:
 ```
 
 ### vrchat_event_delete
-Delete a group calendar event after verifying whether the target is an occurrence or series. (write, destructive)
+Check target kind and delete a group event. (write, destructive)
 
 Input schema:
 
@@ -717,7 +709,7 @@ Input schema:
         "occurrence",
         "series"
       ],
-      "description": "Required safety check. Use single_event for a non-recurring event, occurrence for a generated recurring occurrence, or series for the recurring parent series."
+      "description": "Confirm a single event, one occurrence or the entire series."
     }
   },
   "required": [
@@ -775,6 +767,11 @@ Output schema:
                 "status_code": {
                   "type": "integer",
                   "minimum": 100,
+                  "maximum": 9007199254740991
+                },
+                "waf_code": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
                   "maximum": 9007199254740991
                 }
               },
@@ -875,6 +872,11 @@ Output schema:
                   "type": "integer",
                   "minimum": 100,
                   "maximum": 9007199254740991
+                },
+                "waf_code": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
@@ -923,7 +925,7 @@ Input schema:
     "endsAt": {
       "type": "string",
       "format": "date-time",
-      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
     },
     "featured": {
       "type": "boolean"
@@ -960,80 +962,73 @@ Input schema:
       }
     },
     "recurrence": {
-      "anyOf": [
-        {
+      "type": "object",
+      "properties": {
+        "daysOfWeek": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "FR",
+              "MO",
+              "SA",
+              "SU",
+              "TH",
+              "TU",
+              "WE"
+            ]
+          }
+        },
+        "end": {
           "type": "object",
           "properties": {
-            "daysOfWeek": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "FR",
-                  "MO",
-                  "SA",
-                  "SU",
-                  "TH",
-                  "TU",
-                  "WE"
-                ]
-              }
-            },
-            "end": {
-              "type": "object",
-              "properties": {
-                "count": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 9007199254740991
-                },
-                "date": {
-                  "type": "string"
-                },
-                "type": {
-                  "default": "afterDate",
-                  "type": "string",
-                  "enum": [
-                    "afterDate",
-                    "afterOccurrences"
-                  ]
-                }
-              },
-              "required": [
-                "type"
-              ],
-              "additionalProperties": {}
-            },
-            "frequency": {
-              "default": "weekly",
-              "type": "string",
-              "enum": [
-                "daily",
-                "monthly",
-                "weekly",
-                "yearly"
-              ]
-            },
-            "interval": {
+            "count": {
               "type": "integer",
               "minimum": 1,
               "maximum": 9007199254740991
             },
-            "timezone": {
+            "date": {
               "type": "string"
+            },
+            "type": {
+              "default": "afterDate",
+              "type": "string",
+              "enum": [
+                "afterDate",
+                "afterOccurrences"
+              ]
             }
           },
           "required": [
-            "frequency",
-            "interval",
-            "timezone"
+            "type"
           ],
           "additionalProperties": {}
         },
-        {
-          "type": "null"
+        "frequency": {
+          "default": "weekly",
+          "type": "string",
+          "enum": [
+            "daily",
+            "monthly",
+            "weekly",
+            "yearly"
+          ]
+        },
+        "interval": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "timezone": {
+          "type": "string"
         }
-      ]
+      },
+      "required": [
+        "frequency",
+        "interval",
+        "timezone"
+      ],
+      "additionalProperties": {}
     },
     "roleIds": {
       "type": "array",
@@ -1048,7 +1043,7 @@ Input schema:
     "startsAt": {
       "type": "string",
       "format": "date-time",
-      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
     },
     "tags": {
       "type": "array",
@@ -1137,6 +1132,11 @@ Output schema:
                   "type": "integer",
                   "minimum": 100,
                   "maximum": 9007199254740991
+                },
+                "waf_code": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
@@ -1161,7 +1161,7 @@ Output schema:
 ```
 
 ### vrchat_events_discover
-Discover public calendar events with optional category/tag filters (read-only). (read-only)
+Find public events by category or tag. (read-only)
 
 Input schema:
 
@@ -1380,7 +1380,7 @@ Output schema:
 ```
 
 ### vrchat_events_search
-Search calendar events by term (read-only). (read-only)
+Search calendar events by term. (read-only)
 
 Input schema:
 
@@ -1527,7 +1527,7 @@ Output schema:
 ```
 
 ### vrchat_events_upcoming
-List calendar events in the upcoming window (read-only). Defaults to the next 7 days. (read-only)
+List upcoming events (default 7 days). (read-only)
 
 Input schema:
 
@@ -1727,7 +1727,7 @@ Input schema:
       "items": {
         "type": "string"
       },
-      "description": "Collection names returned by favorites view=groups; use their type too."
+      "description": "Collection names from view=groups. Match the type."
     }
   },
   "required": [
@@ -1792,7 +1792,7 @@ Output schema:
 ```
 
 ### vrchat_favorite_remove
-Remove a favorite by favorite record ID. Use vrchat_favorites to look up favoriteRecordId first. (write, destructive)
+Remove a favorite by favoriteRecordId from vrchat_favorites. (write, destructive)
 
 Input schema:
 
@@ -1803,7 +1803,7 @@ Input schema:
   "properties": {
     "favoriteRecordId": {
       "type": "string",
-      "description": "Favorite record ID, not the target user/avatar/world ID."
+      "description": "Use the favorite record ID."
     }
   },
   "required": [
@@ -1866,7 +1866,7 @@ Output schema:
 ```
 
 ### vrchat_favorites
-Read favorites, favorite groups, limits, or favorited avatars with compact outputs (read-only). (read-only)
+List favorites, groups, limits or saved avatars. (read-only)
 
 Input schema:
 
@@ -1887,7 +1887,7 @@ Input schema:
       ]
     },
     "type": {
-      "description": "Favorite type. For groups, filters the collection list.",
+      "description": "Type or collection filter.",
       "type": "string",
       "enum": [
         "avatar",
@@ -2178,7 +2178,7 @@ Output schema:
 ```
 
 ### vrchat_friend_details
-Get a friend's profile, status, and location details by display name or userId (read-only). (read-only)
+Get a friend's profile, status, and location details by display name or userId. (read-only)
 
 Input schema:
 
@@ -2226,13 +2226,9 @@ Output schema:
       "type": "object",
       "properties": {
         "raw": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "type": {
@@ -2322,13 +2318,9 @@ Output schema:
               "maximum": 9007199254740991
             },
             "calendarEntryId": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
+              "type": [
+                "string",
+                "null"
               ]
             },
             "type": {
@@ -2385,13 +2377,9 @@ Output schema:
               }
             },
             "displayName": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
+              "type": [
+                "string",
+                "null"
               ]
             },
             "shortName": {
@@ -2459,7 +2447,7 @@ Output schema:
 ```
 
 ### vrchat_friend_request
-Send friend requests to one or many users. Users may be usr_ ids or exact display names. (write)
+Request friendship by ID or exact display name. (write)
 
 Input schema:
 
@@ -2619,7 +2607,7 @@ Output schema:
 ```
 
 ### vrchat_friends_list
-List friends with cache-backed pagination (read-only). Defaults to online-only; set includeOffline=true to include offline friends. (read-only)
+List online friends. Set includeOffline for all. (read-only)
 
 Input schema:
 
@@ -2779,7 +2767,7 @@ Output schema:
 ```
 
 ### vrchat_friends_overview
-Summarize friends by status and location with enriched world/group info (read-only). (read-only)
+Summarize friends by status and location with enriched world/group info. (read-only)
 
 Input schema:
 
@@ -3014,13 +3002,9 @@ Output schema:
         "type": "object",
         "properties": {
           "raw": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "type": {
@@ -3106,13 +3090,9 @@ Output schema:
                     "maximum": 9007199254740991
                   },
                   "calendarEntryId": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "type": [
+                      "string",
+                      "null"
                     ]
                   },
                   "type": {
@@ -3169,13 +3149,9 @@ Output schema:
                     }
                   },
                   "displayName": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "type": [
+                      "string",
+                      "null"
                     ]
                   },
                   "shortName": {
@@ -3319,7 +3295,7 @@ Output schema:
 ```
 
 ### vrchat_friends_search
-Search friends by display name (read-only). (read-only)
+Search friends by display name. (read-only)
 
 Input schema:
 
@@ -3412,7 +3388,7 @@ Output schema:
 ```
 
 ### vrchat_gallery_image_delete
-Delete one exact image file owned by the signed-in account and tagged gallery. Existing posts, events, or other references may be affected. Does not check usage; the caller decides what to preserve. (write, destructive)
+Delete one of your gallery images by file ID. Check references first to avoid breaking posts or events. (write, destructive)
 
 Input schema:
 
@@ -3425,7 +3401,7 @@ Input schema:
       "type": "string",
       "minLength": 1,
       "pattern": "^file_[A-Za-z0-9-]+$",
-      "description": "Exact gallery fileId from vrchat_gallery_images. Deletes the underlying file; existing references may be affected."
+      "description": "Exact fileId from vrchat_gallery_images."
     }
   },
   "required": [
@@ -3471,7 +3447,7 @@ Input schema:
     "imagePath": {
       "type": "string",
       "minLength": 1,
-      "description": "Absolute path to a static PNG inside uploads.allowedRoots. The image must be 65-2048 pixels per side and no larger than 10 MiB."
+      "description": "Absolute path under uploads.allowedRoots. Static PNG, 65-2048 px per side, up to 10 MiB."
     }
   },
   "required": [
@@ -3548,7 +3524,7 @@ Output schema:
 ```
 
 ### vrchat_gallery_images
-List every image in the signed-in account gallery with compact metadata and total count. Fetches all pages internally; reuse fileId when attaching existing artwork. (read-only)
+List your full gallery with IDs for attaching images. (read-only)
 
 Input schema:
 
@@ -3608,7 +3584,7 @@ Output schema:
 ```
 
 ### vrchat_group_event_get
-Get a single group calendar event (read-only). (read-only)
+Get a single group calendar event. (read-only)
 
 Input schema:
 
@@ -3689,7 +3665,7 @@ Output schema:
 ```
 
 ### vrchat_group_event_next
-Get the next upcoming calendar event for a group (read-only). (read-only)
+Get the next upcoming calendar event for a group. (read-only)
 
 Input schema:
 
@@ -3760,7 +3736,7 @@ Output schema:
 ```
 
 ### vrchat_group_events_list
-List group calendar events (read-only). (read-only)
+List group calendar events. (read-only)
 
 Input schema:
 
@@ -3913,7 +3889,7 @@ Output schema:
 ```
 
 ### vrchat_group_events_upcoming
-List upcoming group events in a time window (read-only). (read-only)
+List upcoming group events in a time window. (read-only)
 
 Input schema:
 
@@ -4098,7 +4074,7 @@ Output schema:
 ```
 
 ### vrchat_group_instances_overview
-Summarize active group instances (read-only). (read-only)
+Summarize active group instances. (read-only)
 
 Input schema:
 
@@ -4189,7 +4165,7 @@ Output schema:
 ```
 
 ### vrchat_group_invite
-Invite one or many users to a group. Users may be usr_ ids or exact display names. Requires groupId or shortCode. confirmOverrideBlock defaults false; pass true only to override an existing target-user block. (write)
+Invite users by ID or exact name to a group by ID or short code. confirmOverrideBlock=true overrides an existing block. (write)
 
 Input schema:
 
@@ -4363,7 +4339,7 @@ Output schema:
 ```
 
 ### vrchat_group_members
-List one page of compact group members by default. Use view=all only when a complete, cached snapshot is required (read-only, capped at 10,000). (read-only)
+Page members or use view=all. Check incomplete and confirm absence with getGroupMember. (read-only)
 
 Input schema:
 
@@ -4374,22 +4350,22 @@ Input schema:
   "properties": {
     "groupId": {
       "type": "string",
-      "description": "Exact group ID. Provide groupId or shortCode."
+      "description": "Group ID or use shortCode."
     },
     "shortCode": {
       "type": "string",
-      "description": "Exact group short code. Provide groupId or shortCode."
+      "description": "Exact code if omitting groupId."
     },
     "roleId": {
       "type": "string",
-      "description": "Only include members with this role."
+      "description": "Filter by role."
     },
     "sort": {
       "type": "string",
-      "description": "VRChat group-member sort expression."
+      "description": "Full lists default to joinedAt:asc."
     },
     "view": {
-      "description": "page fetches one bounded API page; all explicitly loads and caches a rate-aware snapshot capped at 10,000 members.",
+      "description": "One page or a snapshot of up to 10,000 rows.",
       "default": "page",
       "type": "string",
       "enum": [
@@ -4401,13 +4377,13 @@ Input schema:
       "type": "integer",
       "minimum": 1,
       "maximum": 100,
-      "description": "Members to fetch when view=page. Ignored when view=all."
+      "description": "Rows for view=page only."
     },
     "offset": {
       "type": "integer",
       "minimum": 0,
       "maximum": 9007199254740991,
-      "description": "Starting member offset when view=page. Ignored when view=all."
+      "description": "Offset for view=page only."
     }
   },
   "additionalProperties": false
@@ -4434,10 +4410,27 @@ Output schema:
     "returnedMembers": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 9007199254740991
+      "maximum": 9007199254740991,
+      "description": "Unique user count."
     },
     "truncated": {
       "type": "boolean"
+    },
+    "incomplete": {
+      "type": "boolean",
+      "description": "Row cap or lost rows in view=all."
+    },
+    "duplicateRows": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Rows with a repeated user ID."
+    },
+    "missingUserIdRows": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Rows without a usable user ID."
     },
     "stale": {
       "type": "boolean"
@@ -4510,7 +4503,7 @@ Output schema:
 ```
 
 ### vrchat_group_post_create
-Create a group post (announcement). Does not notify members unless sendNotification is true. (write)
+Post to a group. Set sendNotification to alert members. (write)
 
 Input schema:
 
@@ -4535,31 +4528,31 @@ Input schema:
         "group",
         "public"
       ],
-      "description": "group restricts the post to members; public shows it on the group page."
+      "description": "Members only or public group page."
     },
     "roleIds": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Restrict the post to these group roles. Omit to show it to everyone who can see the post."
+      "description": "Optional role restrictions."
     },
     "imageId": {
       "type": "string",
-      "description": "Existing VRChat file ID to attach as the post image."
+      "description": "Uploaded image file ID."
     },
     "sendNotification": {
-      "description": "Notify group members. Defaults to false; set true only when the post warrants a ping.",
+      "description": "Notify members (default false).",
       "default": false,
       "type": "boolean"
     },
     "groupId": {
       "type": "string",
-      "description": "Exact group ID. Provide groupId or shortCode."
+      "description": "Group ID or use shortCode."
     },
     "shortCode": {
       "type": "string",
-      "description": "Exact group short code. Provide groupId or shortCode."
+      "description": "Exact code if omitting groupId."
     }
   },
   "required": [
@@ -4651,7 +4644,7 @@ Output schema:
 ```
 
 ### vrchat_group_post_delete
-Delete a group post. Members already notified about it are not un-notified. (write, destructive)
+Delete a group post. Sent notices remain. (write, destructive)
 
 Input schema:
 
@@ -4662,11 +4655,11 @@ Input schema:
   "properties": {
     "groupId": {
       "type": "string",
-      "description": "Exact group ID. Provide groupId or shortCode."
+      "description": "Group ID or use shortCode."
     },
     "shortCode": {
       "type": "string",
-      "description": "Exact group short code. Provide groupId or shortCode."
+      "description": "Exact code if omitting groupId."
     },
     "postId": {
       "type": "string",
@@ -4760,7 +4753,7 @@ Output schema:
 ```
 
 ### vrchat_group_post_update
-Update a group post. Omitted fields keep their current values; pass roleIds: [] to clear role restrictions. VRChat replaces the whole post on edit, so this reads the most recent 300 posts to recover the fields you did not send. If the post is older than that window, supplying title, text, and visibility still lets the edit land, but it cannot preserve roleIds or imageId and the response reports mergedFromExisting: false. Editing does not re-notify members unless sendNotification is true. (write)
+Edit a group post. Only the newest 300 retain omitted fields. Older posts require title, text and visibility and may lose roles or images. Use roleIds=[] to clear roles and sendNotification=true to notify again. (write)
 
 Input schema:
 
@@ -4785,42 +4778,38 @@ Input schema:
         "group",
         "public"
       ],
-      "description": "group restricts the post to members; public shows it on the group page."
+      "description": "Members only or public group page."
     },
     "roleIds": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Replace the post role restrictions. Omit to keep the current roles; pass an empty array to clear them."
+      "description": "Omit to keep roles or pass [] to clear."
     },
     "imageId": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Replace the post image. Omit to keep the current image; pass null to remove it."
+      "description": "Omit to keep image or null to remove.",
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "sendNotification": {
-      "description": "Re-notify group members about the edit. Defaults to false so corrections stay quiet.",
+      "description": "Notify again (default false).",
       "default": false,
       "type": "boolean"
     },
     "groupId": {
       "type": "string",
-      "description": "Exact group ID. Provide groupId or shortCode."
+      "description": "Group ID or use shortCode."
     },
     "shortCode": {
       "type": "string",
-      "description": "Exact group short code. Provide groupId or shortCode."
+      "description": "Exact code if omitting groupId."
     },
     "postId": {
       "type": "string",
-      "description": "Post ID from vrchat_group_post_create or vrchat_group_posts_recent. Shaped like a notification ID (not_...)."
+      "description": "Post ID from vrchat_group_posts_recent."
     }
   },
   "required": [
@@ -4910,7 +4899,7 @@ Output schema:
 ```
 
 ### vrchat_group_posts_recent
-List recent posts for a group (read-only). (read-only)
+List recent posts for a group. (read-only)
 
 Input schema:
 
@@ -5072,7 +5061,7 @@ Output schema:
 ```
 
 ### vrchat_group_profile
-Get a group profile by groupId or shortCode (read-only). (read-only)
+Get a group profile by groupId or shortCode. (read-only)
 
 Input schema:
 
@@ -5137,7 +5126,7 @@ Output schema:
 ```
 
 ### vrchat_group_roles
-List group roles or role templates with compact fields (read-only). (read-only)
+List group roles or role templates with compact fields. (read-only)
 
 Input schema:
 
@@ -5398,35 +5387,35 @@ Input schema:
       ]
     },
     "groupId": {
-      "description": "Target group. Provide groupId or shortCode.",
+      "description": "Group ID or use shortCode.",
       "type": "string"
     },
     "shortCode": {
-      "description": "Target group short code. Provide groupId or shortCode.",
+      "description": "Exact code if omitting groupId.",
       "type": "string"
     },
     "userId": {
-      "description": "Member to act on. REQUIRED for assign_member_role and remove_member_role.",
+      "description": "Required to assign or remove a member role.",
       "type": "string"
     },
     "groupRoleId": {
-      "description": "Existing role to act on. REQUIRED for assign_member_role, remove_member_role, update_role and delete_role. Not used by create_role.",
+      "description": "Existing role ID, required except for create_role.",
       "type": "string"
     },
     "roleId": {
-      "description": "create_role only, and optional there: requests a specific ID for the new role instead of letting VRChat assign one. This is NOT the role being edited — that is groupRoleId.",
+      "description": "Optional ID for a new role. Only for create_role.",
       "type": "string"
     },
     "name": {
-      "description": "Role name. Used by create_role and update_role.",
+      "description": "Name for create or update.",
       "type": "string"
     },
     "description": {
-      "description": "Role description. Used by create_role and update_role.",
+      "description": "Description for create or update.",
       "type": "string"
     },
     "permissions": {
-      "description": "Complete permission list for the role, replacing the previous one. Used by create_role and update_role. Note group-members-remove and group-bans-manage each require group-members-manage on the same role.",
+      "description": "Replace all permissions. group-members-remove and group-bans-manage each require group-members-manage.",
       "type": "array",
       "items": {
         "type": "string",
@@ -5463,11 +5452,11 @@ Input schema:
       }
     },
     "isSelfAssignable": {
-      "description": "Whether members can assign this role to themselves. create_role and update_role.",
+      "description": "Allow members to self-assign.",
       "type": "boolean"
     },
     "order": {
-      "description": "Display order of the role. update_role only.",
+      "description": "Order for update_role.",
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
@@ -5655,7 +5644,7 @@ Output schema:
 ```
 
 ### vrchat_groups_search
-Search groups by name or shortCode (read-only). (read-only)
+Search groups by name or shortCode. (read-only)
 
 Input schema:
 
@@ -5797,8 +5786,119 @@ Output schema:
 }
 ```
 
+### vrchat_instance_announce
+Preview a group instance notice. Set send=true while there to post. (write)
+
+Input schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "groupId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Owning group."
+    },
+    "worldId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Instance world."
+    },
+    "instanceId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ID without the world prefix."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    },
+    "imageId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "imageVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "send": {
+      "description": "True sends to everyone here.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "groupId",
+    "worldId",
+    "instanceId",
+    "title",
+    "message"
+  ],
+  "additionalProperties": false
+}
+```
+
+Output schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "preview",
+        "sent"
+      ]
+    },
+    "groupId": {
+      "type": "string"
+    },
+    "location": {
+      "type": "string"
+    },
+    "instanceName": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    },
+    "imageId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "imageVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "status",
+    "groupId",
+    "location",
+    "instanceName",
+    "title",
+    "message"
+  ],
+  "additionalProperties": false
+}
+```
+
 ### vrchat_instance_create
-Create a new instance. (write)
+Create an instance. Use vrchat_instance_options for category and vibe IDs. (write)
 
 Input schema:
 
@@ -5825,7 +5925,6 @@ Input schema:
       "enum": [
         "eu",
         "jp",
-        "unknown",
         "us",
         "use"
       ]
@@ -5834,13 +5933,9 @@ Input schema:
       "type": "string"
     },
     "ownerId": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "groupAccessType": {
@@ -5860,6 +5955,40 @@ Input schema:
     "displayName": {
       "type": "string"
     },
+    "description": {
+      "type": "string"
+    },
+    "categoryId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ID from vrchat_instance_options."
+    },
+    "vibeIds": {
+      "description": "Up to three IDs from vrchat_instance_options.",
+      "maxItems": 3,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "languages": {
+      "description": "BCP-47 tags such as pt-BR.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "minimumAvatarPerformance": {
+      "type": "string",
+      "enum": [
+        "Good",
+        "Medium",
+        "None",
+        "Poor"
+      ]
+    },
     "inviteOnly": {
       "type": "boolean"
     },
@@ -5876,29 +6005,21 @@ Input schema:
       "type": "string"
     },
     "instancePersistenceEnabled": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "boolean",
+        "null"
       ]
     },
     "playerPersistenceEnabled": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "boolean",
+        "null"
       ]
     },
     "closedAt": {
       "type": "string",
       "format": "date-time",
-      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
     },
     "hardClose": {
       "type": "boolean"
@@ -5952,7 +6073,10 @@ Output schema:
   "properties": {
     "status": {
       "type": "string",
-      "const": "created"
+      "enum": [
+        "created",
+        "accepted"
+      ]
     },
     "instance": {
       "anyOf": [
@@ -5992,7 +6116,6 @@ Output schema:
               "maximum": 9007199254740991
             },
             "full": {
-              "default": false,
               "type": "boolean"
             },
             "hasCapacityForYou": {
@@ -6007,13 +6130,9 @@ Output schema:
               "maximum": 9007199254740991
             },
             "calendarEntryId": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
+              "type": [
+                "string",
+                "null"
               ]
             },
             "type": {
@@ -6027,13 +6146,7 @@ Output schema:
               ]
             },
             "groupAccessType": {
-              "default": "members",
-              "type": "string",
-              "enum": [
-                "members",
-                "plus",
-                "public"
-              ]
+              "type": "string"
             },
             "region": {
               "type": "string",
@@ -6060,7 +6173,6 @@ Output schema:
               ]
             },
             "canRequestInvite": {
-              "default": true,
               "type": "boolean"
             },
             "tags": {
@@ -6070,13 +6182,9 @@ Output schema:
               }
             },
             "displayName": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
+              "type": [
+                "string",
+                "null"
               ]
             },
             "shortName": {
@@ -6093,18 +6201,52 @@ Output schema:
             "name": {
               "type": "string",
               "minLength": 1
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "categoryId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "vibeIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "creationLanguages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "minimumAvatarPerformance": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
-          "additionalProperties": {}
+          "additionalProperties": false
         },
         {
           "type": "null"
         }
       ]
+    },
+    "warning": {
+      "type": "string"
     }
   },
   "required": [
-    "status"
+    "status",
+    "instance"
   ],
   "additionalProperties": false
 }
@@ -6122,26 +6264,29 @@ Input schema:
   "properties": {
     "groupId": {
       "type": "string",
+      "minLength": 1,
       "description": "Owning group."
-    },
-    "calendarId": {
-      "type": "string",
-      "description": "Group event."
     },
     "worldId": {
       "type": "string",
+      "minLength": 1,
       "description": "Instance world."
     },
     "instanceId": {
       "type": "string",
-      "description": "Bare instance."
+      "minLength": 1,
+      "description": "ID without the world prefix."
+    },
+    "calendarId": {
+      "type": "string",
+      "description": "Group event."
     }
   },
   "required": [
     "groupId",
-    "calendarId",
     "worldId",
-    "instanceId"
+    "instanceId",
+    "calendarId"
   ],
   "additionalProperties": false
 }
@@ -6158,7 +6303,8 @@ Output schema:
       "type": "string",
       "enum": [
         "linked",
-        "already_linked"
+        "already_linked",
+        "accepted"
       ]
     },
     "groupId": {
@@ -6175,6 +6321,9 @@ Output schema:
     },
     "instanceName": {
       "type": "string"
+    },
+    "warning": {
+      "type": "string"
     }
   },
   "required": [
@@ -6189,8 +6338,345 @@ Output schema:
 }
 ```
 
+### vrchat_instance_options
+List category and vibe IDs for instances. (read-only)
+
+Input schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}
+```
+
+Output schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "categories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "vibes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "categories",
+    "vibes"
+  ],
+  "additionalProperties": false
+}
+```
+
+### vrchat_instances_discover
+Find discoverable instances. Order can change. (read-only)
+
+Input schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "limit": {
+      "description": "Max results for this request.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+    },
+    "region": {
+      "type": "string",
+      "enum": [
+        "eu",
+        "jp",
+        "us",
+        "use"
+      ]
+    },
+    "platform": {
+      "type": "string",
+      "enum": [
+        "android",
+        "ios",
+        "standalonewindows",
+        "web"
+      ]
+    },
+    "mode": {
+      "description": "How VRChat ranks instances.",
+      "type": "string",
+      "enum": [
+        "active",
+        "match",
+        "population",
+        "random"
+      ]
+    },
+    "worldIds": {
+      "description": "Match any listed world.",
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "groupIds": {
+      "description": "Match any listed group.",
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "groupHosted": {
+      "description": "Only group hosts if true.",
+      "type": "boolean"
+    },
+    "categoryId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ID from vrchat_instance_options."
+    },
+    "vibeIds": {
+      "description": "Vibe IDs from vrchat_instance_options.",
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "minOccupants": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "maxOccupants": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "minSpotsLeft": {
+      "description": "Open spots (access may vary).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "capacityLimit": {
+      "description": "Capacity used for open spots.",
+      "type": "string",
+      "enum": [
+        "hard",
+        "recommended"
+      ]
+    },
+    "anyWorldTag": {
+      "description": "Match any tag (restricted).",
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "notWorldTag": {
+      "description": "Exclude tags (restricted).",
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "worldPool": {
+      "description": "Restrict to trending worlds.",
+      "type": "string",
+      "const": "trending"
+    }
+  },
+  "additionalProperties": false
+}
+```
+
+Output schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "instances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "worldId": {
+            "type": "string"
+          },
+          "worldName": {
+            "type": "string"
+          },
+          "instanceId": {
+            "type": "string"
+          },
+          "launchUrl": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "friends",
+              "group",
+              "hidden",
+              "private",
+              "public"
+            ]
+          },
+          "groupAccessType": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ownerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "region": {
+            "type": "string",
+            "enum": [
+              "eu",
+              "jp",
+              "unknown",
+              "us",
+              "use",
+              "usw",
+              "usx"
+            ]
+          },
+          "userCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "full": {
+            "type": "boolean"
+          },
+          "hasCapacityForYou": {
+            "type": "boolean"
+          },
+          "queueSize": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "categoryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vibeIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dominantLanguage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "minimumAvatarPerformance": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "calendarEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "worldId",
+          "instanceId"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "instances"
+  ],
+  "additionalProperties": false
+}
+```
+
 ### vrchat_invite
-Invite yourself or one/many users to an instance. Users may be usr_ ids or exact display names. Destination is here=true, a full location like "wrld_:instance", or worldId+instanceId. A bare instanceId is not accepted: VRChat needs the worldId and rejects the stripped form. (write)
+Invite yourself or others by ID or exact display name. Use here=true, a full location, or worldId with instanceId. (write)
 
 Input schema:
 
@@ -6493,15 +6979,15 @@ Input schema:
       "type": "string"
     },
     "worldId": {
-      "description": "World of the target instance. Pair with instanceId.",
+      "description": "Pair with instanceId.",
       "type": "string"
     },
     "instanceId": {
-      "description": "Instance to invite into. Pair with worldId, or pass the full \"wrld_:instance\" string here. VRChat rejects a bare instance ID on its own.",
+      "description": "Pair with worldId or supply the full location.",
       "type": "string"
     },
     "location": {
-      "description": "Full location string like \"wrld_:instance\". Simplest option when you have it.",
+      "description": "Full worldId:instanceId.",
       "type": "string"
     },
     "messageSlot": {
@@ -6544,7 +7030,7 @@ Output schema:
 ```
 
 ### vrchat_invite_user_to_me
-Invite a user to your current instance. Requires only the target userId; resolves your current location automatically. If you only have a display name, run vrchat_friends_search first to get userId. (write)
+Invite a userId to your current instance. Resolve names with vrchat_friends_search. (write)
 
 Input schema:
 
@@ -6612,7 +7098,7 @@ Output schema:
 ```
 
 ### vrchat_me
-Get your profile (read-only). Use view=presence/summary/profile presets; provide fields to override. Optionally include a paged list of your groups. (read-only)
+Read your presence or profile. Use fields to override the view. (read-only)
 
 Input schema:
 
@@ -6789,23 +7275,15 @@ Output schema:
       "type": "object",
       "properties": {
         "editedAt": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "memo": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         }
       },
@@ -6825,7 +7303,7 @@ Output schema:
 ```
 
 ### vrchat_notifications_recent
-List recent notifications (read-only). (read-only)
+List friend requests, invites and messages. (read-only)
 
 Input schema:
 
@@ -6835,27 +7313,33 @@ Input schema:
   "type": "object",
   "properties": {
     "type": {
+      "description": "Filter the result by exact type.",
       "type": "string"
     },
     "unreadOnly": {
+      "description": "Keep only unseen notices.",
       "type": "boolean"
     },
     "pageSize": {
+      "description": "Notices per page, default 50.",
       "type": "integer",
       "minimum": 1,
       "maximum": 100
     },
     "maxPages": {
+      "description": "Page cap (default 5).",
       "type": "integer",
       "minimum": 1,
       "maximum": 50
     },
     "maxItems": {
+      "description": "Cap before filtering.",
       "type": "integer",
       "minimum": 1,
       "maximum": 9007199254740991
     },
     "after": {
+      "description": "VRChat time filter. Friend requests may ignore it.",
       "type": "string"
     }
   },
@@ -7006,8 +7490,136 @@ Output schema:
 }
 ```
 
+### vrchat_notifications_v2
+Filter one page of group, event and other V2 notices. (read-only)
+
+Input schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "type": {
+      "description": "Filter the result by exact type.",
+      "type": "string"
+    },
+    "unreadOnly": {
+      "description": "Keep only unseen notices.",
+      "type": "boolean"
+    },
+    "limit": {
+      "description": "Page size before filtering (default 50).",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    }
+  },
+  "additionalProperties": false
+}
+```
+
+Output schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "scanned": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Count before filtering."
+    },
+    "limitReached": {
+      "type": "boolean",
+      "description": "Older notices may exist."
+    },
+    "totalNotifications": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Matches on this page."
+    },
+    "stale": {
+      "type": "boolean"
+    },
+    "notifications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "V2 notice ID."
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "seen": {
+            "type": "boolean"
+          },
+          "senderUserId": {
+            "type": "string"
+          },
+          "senderUsername": {
+            "type": "string"
+          },
+          "groupId": {
+            "type": "string"
+          },
+          "groupName": {
+            "type": "string"
+          },
+          "calendarId": {
+            "type": "string"
+          },
+          "eventTitle": {
+            "type": "string"
+          },
+          "announcementTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "limit",
+    "scanned",
+    "limitReached",
+    "totalNotifications",
+    "stale",
+    "notifications"
+  ],
+  "additionalProperties": false
+}
+```
+
 ### vrchat_profile_update
-Update your profile fields (bio, bioLinks, pronouns, userIcon, booping, content filters). Status is preserved automatically. (write)
+Update your bio, links and icon or change pronouns, booping and content filters. Combining these sends two requests. (write)
 
 Input schema:
 
@@ -7017,8 +7629,7 @@ Input schema:
   "type": "object",
   "properties": {
     "bio": {
-      "type": "string",
-      "minLength": 0
+      "type": "string"
     },
     "bioLinks": {
       "type": "array",
@@ -7026,14 +7637,13 @@ Input schema:
         "type": "string"
       }
     },
+    "userIcon": {
+      "type": "string"
+    },
     "pronouns": {
       "type": "string",
       "minLength": 0,
       "maxLength": 32
-    },
-    "userIcon": {
-      "type": "string",
-      "minLength": 0
     },
     "isBoopingEnabled": {
       "type": "boolean"
@@ -7083,7 +7693,7 @@ Output schema:
 ```
 
 ### vrchat_status_get
-Get your current status + description (read-only). (read-only)
+Get your current status + description. (read-only)
 
 Input schema:
 
@@ -7126,7 +7736,7 @@ Output schema:
 ```
 
 ### vrchat_status_set
-Set your status + description (write). Requires status or color (blue/green/orange/red); if both are provided they must agree. Defaults to current user. (write)
+Set status and message. Use a status or matching color. (write)
 
 Input schema:
 
@@ -7342,7 +7952,7 @@ Output schema:
 ```
 
 ### vrchat_user_profile
-Get a user profile (read-only). Optionally include a paged list of the user's groups. (read-only)
+Get a user profile and optional groups. (read-only)
 
 Input schema:
 
@@ -7517,23 +8127,15 @@ Output schema:
       "type": "object",
       "properties": {
         "editedAt": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "memo": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         }
       },
@@ -7553,7 +8155,7 @@ Output schema:
 ```
 
 ### vrchat_world_instances_overview
-Summarize world instances by access type and region (read-only). (read-only)
+Summarize world instances by access type and region. (read-only)
 
 Input schema:
 
@@ -7649,7 +8251,7 @@ Output schema:
 ```
 
 ### vrchat_world_profile
-Get a world profile by worldId or name (read-only). (read-only)
+Get a world by ID or name. For AI usage, request fields aiDisclosure and tags. (read-only)
 
 Input schema:
 
@@ -7714,23 +8316,15 @@ Output schema:
       "type": "object",
       "properties": {
         "editedAt": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "memo": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         }
       },
@@ -7752,7 +8346,7 @@ Output schema:
 ```
 
 ### vrchat_worlds_favorites
-List favorited worlds with compact results (read-only). (read-only)
+List favorited worlds with compact results. (read-only)
 
 Input schema:
 
@@ -7815,6 +8409,10 @@ Input schema:
       "type": "string"
     },
     "includeTags": {
+      "type": "boolean"
+    },
+    "includeAiUsage": {
+      "description": "Include AI labels and notes.",
       "type": "boolean"
     }
   },
@@ -7927,6 +8525,15 @@ Output schema:
               "type": "string"
             }
           },
+          "aiLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "aiDisclosure": {
+            "type": "string"
+          },
           "favoriteGroup": {
             "type": "string"
           },
@@ -7958,7 +8565,7 @@ Output schema:
 ```
 
 ### vrchat_worlds_search
-Search worlds by name and return compact results (read-only). (read-only)
+Search worlds by name and return compact results. (read-only)
 
 Input schema:
 
@@ -8018,6 +8625,10 @@ Input schema:
       "type": "string"
     },
     "includeTags": {
+      "type": "boolean"
+    },
+    "includeAiUsage": {
+      "description": "Include AI labels and notes.",
       "type": "boolean"
     }
   },
@@ -8136,6 +8747,15 @@ Output schema:
               "type": "string"
             }
           },
+          "aiLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "aiDisclosure": {
+            "type": "string"
+          },
           "favoriteGroup": {
             "type": "string"
           },
@@ -8168,7 +8788,7 @@ Output schema:
 ```
 
 ### vrcx_db_status
-Detect VRCX on this machine and report database path, active user, and DB version (read-only). (read-only)
+Check the local VRCX database and active user. (read-only)
 
 Input schema:
 
@@ -8198,13 +8818,9 @@ Output schema:
       "type": "object",
       "properties": {
         "path": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "exists": {
@@ -8231,13 +8847,9 @@ Output schema:
       "type": "object",
       "properties": {
         "path": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "exists": {
@@ -8264,13 +8876,9 @@ Output schema:
       "type": "object",
       "properties": {
         "path": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "type": [
+            "string",
+            "null"
           ]
         },
         "exists": {
@@ -8284,23 +8892,15 @@ Output schema:
       "additionalProperties": false
     },
     "activeUserId": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "userPrefix": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "databaseVersion": {
@@ -8337,7 +8937,7 @@ Output schema:
 ```
 
 ### vrcx_gamelog_world_visits_recent
-List recent world visits from the VRCX gamelog (read-only). This reflects your local VRChat/VRCX activity history. (read-only)
+List recent world visits from VRCX. (read-only)
 
 Input schema:
 
@@ -8407,13 +9007,9 @@ Output schema:
             "type": "string"
           },
           "groupName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "groupId": {
@@ -8452,7 +9048,7 @@ Output schema:
 ```
 
 ### vrcx_instances_recent
-List recent instance sessions for your active VRCX account (read-only). Derived from VRCX gamelog OnPlayerLeft entries. (read-only)
+List recent VRCX sessions from OnPlayerLeft entries. (read-only)
 
 Input schema:
 
@@ -8516,13 +9112,9 @@ Output schema:
             "type": "string"
           },
           "joinTime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "leaveTime": {
@@ -8540,13 +9132,9 @@ Output schema:
             "type": "string"
           },
           "groupName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "groupId": {
@@ -8582,7 +9170,7 @@ Output schema:
 ```
 
 ### vrcx_memos_avatar_get
-Get a VRCX avatar memo by avatarId (read-only). (read-only)
+Get a VRCX avatar memo by avatarId. (read-only)
 
 Input schema:
 
@@ -8613,23 +9201,15 @@ Output schema:
       "type": "string"
     },
     "editedAt": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "memo": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     }
   },
@@ -8643,7 +9223,7 @@ Output schema:
 ```
 
 ### vrcx_memos_user_get
-Get a VRCX user memo by userId (read-only). (read-only)
+Get a VRCX user memo by userId. (read-only)
 
 Input schema:
 
@@ -8674,23 +9254,15 @@ Output schema:
       "type": "string"
     },
     "editedAt": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "memo": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     }
   },
@@ -8704,7 +9276,7 @@ Output schema:
 ```
 
 ### vrcx_memos_world_get
-Get a VRCX world memo by worldId (read-only). (read-only)
+Get a VRCX world memo by worldId. (read-only)
 
 Input schema:
 
@@ -8735,23 +9307,15 @@ Output schema:
       "type": "string"
     },
     "editedAt": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "memo": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     }
   },
@@ -8765,7 +9329,7 @@ Output schema:
 ```
 
 ### vrcx_user_relationship_sessions
-List recent shared instance sessions with a user from VRCX logs (read-only). Use this for deep history; results are limited by default. (read-only)
+List recent VRCX sessions shared with a user. (read-only)
 
 Input schema:
 
@@ -8819,13 +9383,9 @@ Output schema:
       ]
     },
     "resolvedUserId": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "total": {
@@ -8855,13 +9415,9 @@ Output schema:
             "type": "string"
           },
           "joinTime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "leaveTime": {
@@ -8879,13 +9435,9 @@ Output schema:
             "type": "string"
           },
           "groupName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "groupId": {
@@ -8926,7 +9478,7 @@ Output schema:
 ```
 
 ### vrcx_user_relationship_summary
-Summarize your relationship history with a user using VRCX logs: time spent, join count, and last seen (read-only). (read-only)
+Summarize VRCX time together, joins and last seen. (read-only)
 
 Input schema:
 
@@ -8975,33 +9527,21 @@ Output schema:
       ]
     },
     "resolvedUserId": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "displayName": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "lastSeen": {
-      "anyOf": [
-        {
-          "type": "string"
-        },
-        {
-          "type": "null"
-        }
+      "type": [
+        "string",
+        "null"
       ]
     },
     "joinCount": {
@@ -9105,7 +9645,7 @@ Output schema:
 
 ## System tools
 ### vrchat_config_get
-Fetch API config (read-only). (read-only)
+Fetch API config. (read-only)
 
 Input schema:
 
@@ -9231,7 +9771,7 @@ Output schema:
 ```
 
 ### vrchat_operation_details
-Look up exact OpenAPI params and request body schema for a VRChat operationId. (read-only)
+Look up API parameters and body by operationId. (read-only)
 
 Input schema:
 
@@ -9368,7 +9908,7 @@ Output schema:
 ```
 
 ### vrchat_operations
-List VRChat OpenAPI operationIds and generated-tool availability for vrchat_read/vrchat_write/vrchat_delete. (read-only)
+Find API operation IDs and which tools can call them. (read-only)
 
 Input schema:
 
@@ -9392,11 +9932,11 @@ Input schema:
         "available",
         "all"
       ],
-      "description": "Show available generated ops or all ops."
+      "description": "Include unavailable operations."
     },
     "query": {
       "type": "string",
-      "description": "Filter operationId, path, summary, or description."
+      "description": "Search IDs, paths and text."
     },
     "limit": {
       "type": "integer",
@@ -9494,7 +10034,7 @@ Output schema:
 ```
 
 ### vrchat_system_time
-Get current system time (read-only). (read-only)
+Get current system time. (read-only)
 
 Input schema:
 
@@ -9622,7 +10162,7 @@ Output schema:
 
 ## Auth tools
 ### vrchat_auth_begin
-Begin login flow via local browser UI. (write)
+Open the local login page. Enter credentials and codes only in the browser. (write)
 
 Input schema:
 
@@ -9678,6 +10218,13 @@ Output schema:
   "properties": {
     "loggedIn": {
       "type": "boolean"
+    },
+    "pendingTwoFactor": {
+      "type": "string",
+      "enum": [
+        "totp",
+        "emailOtp"
+      ]
     }
   },
   "required": [
@@ -9688,7 +10235,7 @@ Output schema:
 ```
 
 ### vrchat_auth_status
-Auth status. (read-only)
+Check local session status, including any pending browser verification. (read-only)
 
 Input schema:
 
@@ -9711,6 +10258,13 @@ Output schema:
   "properties": {
     "loggedIn": {
       "type": "boolean"
+    },
+    "pendingTwoFactor": {
+      "type": "string",
+      "enum": [
+        "totp",
+        "emailOtp"
+      ]
     }
   },
   "required": [
@@ -9904,26 +10458,35 @@ Generated output uses a compact envelope; exact API response content is under `d
 
 - `checkUserExists` via `vrchat_read` (GET /auth/exists) - Read VRChat API: Check User Exists.
 - `checkUserPersistenceExists` via `vrchat_read` (GET /users/{userId}/{worldId}/persist/exists) - Read VRChat API: Check User Persistence Exists.
-- `confirmEmail` via `vrchat_read` (GET /auth/confirmEmail) - Read VRChat API: Confirm Email.
 - `downloadFileVersion` via `vrchat_read` (GET /file/{fileId}/{versionId}) - Read VRChat API: Download File Version.
+- `getAccountStanding` via `vrchat_read` (GET /auth/user/accountStanding) - Read VRChat API: Get Account Standing.
+- `getActiveInstances` via `vrchat_read` (GET /instances/active) - Read VRChat API: List Active Instances.
 - `getActiveLicenses` via `vrchat_read` (GET /economy/licenses/active) - Read VRChat API: Get Active Licenses.
 - `getActiveWorlds` via `vrchat_read` (GET /worlds/active) - Read VRChat API: List Active Worlds.
 - `getAdminAssetBundle` via `vrchat_read` (GET /adminassetbundles/{adminAssetBundleId}) - Read VRChat API: Get AdminAssetBundle.
+- `getAgeVerificationStatus` via `vrchat_read` (GET /ageVerification/status) - Read VRChat API: Get Age Verification Status.
 - `getAssignedPermissions` via `vrchat_read` (GET /auth/permissions) - Read VRChat API: Get Assigned Permissions.
 - `getAvatarStyles` via `vrchat_read` (GET /avatarStyles) - Read VRChat API: Get Avatar Styles.
 - `getBalance` via `vrchat_read` (GET /user/{userId}/balance) - Read VRChat API: Get Balance.
-- `getBalanceEarnings` via `vrchat_read` (GET /user/{userId}/balance/earnings) - Read VRChat API: Get Balance Earnings.
+- `getBeta` via `vrchat_read` (GET /beta/{betaName}) - Read VRChat API: Get Beta Program.
+- `getBetaRegistration` via `vrchat_read` (GET /beta/{betaName}/register) - Read VRChat API: Get Beta Registration.
 - `getBlockedGroups` via `vrchat_read` (GET /users/{userId}/groups/userblocked) - Read VRChat API: Get User Group Blocks.
 - `getBulkGiftPurchases` via `vrchat_read` (GET /user/bulk/gift/purchases) - Read VRChat API: Get Bulk Gift Purchases.
 - `getContentAgreementStatus` via `vrchat_read` (GET /agreement) - Read VRChat API: Get Content Agreement Status.
+- `getCosmetics` via `vrchat_read` (GET /cosmetics/index/{itemType}) - Read VRChat API: List Cosmetics.
 - `getCSS` via `vrchat_read` (GET /css/app.css) - Read VRChat API: Download CSS.
 - `getCurrentOnlineUsers` via `vrchat_read` (GET /visits) - Read VRChat API: Current Online Users.
 - `getCurrentSubscriptions` via `vrchat_read` (GET /auth/user/subscription) - Read VRChat API: Get Current Subscriptions.
 - `getEarningsMetrics` via `vrchat_read` (GET /economy/metrics/earnings) - Read VRChat API: Get Earnings Metrics.
 - `getEconomyAccount` via `vrchat_read` (GET /user/{userId}/economy/account) - Read VRChat API: Get Economy Account.
+- `getEconomyBalance` via `vrchat_read` (GET /user/{userId}/economy/balance) - Read VRChat API: Get Economy Balance.
 - `getEconomyBalances` via `vrchat_read` (GET /user/{userId}/economy/balances) - Read VRChat API: Get Economy Balances.
 - `getEconomyPayouts` via `vrchat_read` (GET /user/{userId}/economy/payouts/list) - Read VRChat API: Get Economy Payouts.
 - `getEconomyPayoutStatus` via `vrchat_read` (GET /user/{userId}/economy/payouts/status) - Read VRChat API: Get Economy Payout Status.
+- `getEconomyStatus` via `vrchat_read` (GET /economy/status) - Read VRChat API: Get Economy Status.
+- `getEconomySubscriptions` via `vrchat_read` (GET /economy/subscriptions) - Read VRChat API: List Economy Subscriptions.
+- `getFavoriteGroupContents` via `vrchat_read` (GET /favorites/groups/{favoriteGroupType}/{favoriteGroupName}) - Read VRChat API: List Favorite Group Contents.
+- `getFavoriteGroupsByType` via `vrchat_read` (GET /favorites/groups/{favoriteGroupType}) - Read VRChat API: List Favorite Groups By Type.
 - `getFeaturedCalendarEvents` via `vrchat_read` (GET /calendar/featured) - Read VRChat API: List featured calendar events.
 - `getFile` via `vrchat_read` (GET /file/{fileId}) - Read VRChat API: Show File.
 - `getFileAnalysis` via `vrchat_read` (GET /analysis/{fileId}/{versionId}) - Read VRChat API: Get File Version Analysis.
@@ -9933,7 +10496,9 @@ Generated output uses a compact envelope; exact API response content is under `d
 - `getFiles` via `vrchat_read` (GET /files) - Read VRChat API: List Files.
 - `getFollowedCalendarEvents` via `vrchat_read` (GET /calendar/following) - Read VRChat API: List followed calendar events.
 - `getFriendStatus` via `vrchat_read` (GET /user/{userId}/friendStatus) - Read VRChat API: Check Friend Status.
+- `getFrontendBranches` via `vrchat_read` (GET /frontend/branches) - Read VRChat API: List Frontend Branches.
 - `getGlobalAvatarModerations` via `vrchat_read` (GET /auth/user/avatarmoderations) - Read VRChat API: Get Global Avatar Moderations.
+- `getGlobalInventory` via `vrchat_read` (GET /inventory/global) - Read VRChat API: Get Global Inventory.
 - `getGroupAuditLogEntryTypes` via `vrchat_read` (GET /groups/{groupId}/auditLogTypes) - Read VRChat API: Get Group Audit Log Entry Types.
 - `getGroupAuditLogs` via `vrchat_read` (GET /groups/{groupId}/auditLogs) - Read VRChat API: Get Group Audit Logs.
 - `getGroupBans` via `vrchat_read` (GET /groups/{groupId}/bans) - Read VRChat API: Get Group Bans.
@@ -9941,16 +10506,20 @@ Generated output uses a compact envelope; exact API response content is under `d
 - `getGroupGalleryImages` via `vrchat_read` (GET /groups/{groupId}/galleries/{groupGalleryId}) - Read VRChat API: Get Group Gallery Images.
 - `getGroupInvites` via `vrchat_read` (GET /groups/{groupId}/invites) - Read VRChat API: Get Group Invites Sent.
 - `getGroupMember` via `vrchat_read` (GET /groups/{groupId}/members/{userId}) - Read VRChat API: Get Group Member.
+- `getGroupNameplateImage` via `vrchat_read` (GET /groups/{groupId}/nameplate/image) - Read VRChat API: Get Group Nameplate Image.
 - `getGroupPermissions` via `vrchat_read` (GET /groups/{groupId}/permissions) - Read VRChat API: List Group Permissions.
 - `getGroupRequests` via `vrchat_read` (GET /groups/{groupId}/requests) - Read VRChat API: Get Group Join Requests.
 - `getGroupTransferability` via `vrchat_read` (GET /groups/{groupId}/transfer) - Read VRChat API: Get Group Transferability.
 - `getHealth` via `vrchat_read` (GET /health) - Read VRChat API: Check API Health.
 - `getImpostorQueueStats` via `vrchat_read` (GET /avatars/impostor/queue/stats) - Read VRChat API: Get Impostor Queue Stats.
 - `getInfoPush` via `vrchat_read` (GET /infoPush) - Read VRChat API: Show Information Notices.
+- `getInfoPushContent` via `vrchat_read` (GET /infoPush/{entryId}/content) - Read VRChat API: Get Content Shelf Results.
 - `getInstance` via `vrchat_read` (GET /instances/{worldId}:{instanceId}) - Read VRChat API: Get Instance.
 - `getInstanceByShortName` via `vrchat_read` (GET /instances/s/{shortName}) - Read VRChat API: Get Instance By Short Name.
 - `getInstanceCategories` via `vrchat_read` (GET /instanceCategories) - Read VRChat API: List Instance Categories.
+- `getInstanceCount` via `vrchat_read` (GET /instances/count) - Read VRChat API: Get Instance Count.
 - `getInstanceVibes` via `vrchat_read` (GET /instanceVibes) - Read VRChat API: List Instance Vibes.
+- `getInterestsAndPreferences` via `vrchat_read` (GET /auth/user/interestsAndPreferences) - Read VRChat API: Get Interests and Preferences.
 - `getInventory` via `vrchat_read` (GET /inventory) - Read VRChat API: Get Inventory.
 - `getInventoryCollections` via `vrchat_read` (GET /inventory/collections) - Read VRChat API: List Inventory Collections.
 - `getInventoryDrops` via `vrchat_read` (GET /inventory/drops) - Read VRChat API: List Inventory Drops.
@@ -9970,8 +10539,6 @@ Generated output uses a compact envelope; exact API response content is under `d
 - `getMutuals` via `vrchat_read` (GET /users/{userId}/mutuals) - Read VRChat API: Get User Mutuals.
 - `getNotification` via `vrchat_read` (GET /auth/user/notifications/{notificationId}) - Read VRChat API: Show notification.
 - `getNotificationV2` via `vrchat_read` (GET /notifications/{notificationId}) - Read VRChat API: Get NotificationV2.
-- `getNotificationV2s` via `vrchat_read` (GET /notifications) - Read VRChat API: List NotificationV2s.
-- `getOAuthRedirectCode` via `vrchat_read` (GET /oauth/redirectCode) - Read VRChat API: Get OAuth Redirect Code.
 - `getOwnAvatar` via `vrchat_read` (GET /users/{userId}/avatar) - Read VRChat API: Get Own Avatar.
 - `getOwnInventoryItem` via `vrchat_read` (GET /inventory/{inventoryItemId}) - Read VRChat API: Get Own Inventory Item.
 - `getPermission` via `vrchat_read` (GET /permissions/{permissionId}) - Read VRChat API: Get Permission.
@@ -9980,31 +10547,27 @@ Generated output uses a compact envelope; exact API response content is under `d
 - `getPrivateProfile` via `vrchat_read` (GET /profile/{userId}/private) - Read VRChat API: Get Private Profile.
 - `getProductListing` via `vrchat_read` (GET /listing/{productId}) - Read VRChat API: Get Product Listing.
 - `getProductListingAlternate` via `vrchat_read` (GET /products/{productId}) - Read VRChat API: Get Product Listing (alternate).
+- `getProductListingProducts` via `vrchat_read` (GET /listing/{productId}/products) - Read VRChat API: Get Product Listing Products.
 - `getProductListings` via `vrchat_read` (GET /user/{userId}/listings) - Read VRChat API: Get User Product Listings.
 - `getProductPurchase` via `vrchat_read` (GET /economy/purchases/{productPurchaseId}) - Read VRChat API: Get Product Purchase.
 - `getProductPurchaseHistory` via `vrchat_read` (GET /user/{userId}/economy/transactions) - Read VRChat API: Get Product Purchase History.
 - `getProductPurchases` via `vrchat_read` (GET /economy/purchases) - Read VRChat API: Get Product Purchases.
 - `getProductPurchaseStacks` via `vrchat_read` (GET /economy/purchases/{productPurchaseId}/stacks) - Read VRChat API: Get Product Purchase Stacks.
 - `getProp` via `vrchat_read` (GET /props/{propId}) - Read VRChat API: Get Prop.
-- `getPropPublishStatus` via `vrchat_read` (GET /props/{propId}/publish) - Read VRChat API: Get Prop Publish Status.
 - `getPublicProfile` via `vrchat_read` (GET /profile/{userId}) - Read VRChat API: Get Public Profile.
 - `getRecentLocations` via `vrchat_read` (GET /instances/recent) - Read VRChat API: List Recent Locations.
 - `getRecentSubscription` via `vrchat_read` (GET /user/subscription/recent) - Read VRChat API: Get Recent Subscription.
 - `getRecentWorlds` via `vrchat_read` (GET /worlds/recent) - Read VRChat API: List Recent Worlds.
-- `getRecoveryCodes` via `vrchat_read` (GET /auth/user/twofactorauth/otp) - Read VRChat API: Get 2FA Recovery codes.
-- `getSellerEligibility` via `vrchat_read` (GET /economy/seller/eligibility) - Read VRChat API: Get Seller Eligibility.
 - `getShortName` via `vrchat_read` (GET /instances/{worldId}:{instanceId}/shortName) - Read VRChat API: Get Instance Short Name.
-- `getSsoToken` via `vrchat_read` (GET /sso/{provider}) - Read VRChat API: Get SSO Token.
-- `getSteamTransaction` via `vrchat_read` (GET /Steam/transactions/{transactionId}) - Read VRChat API: Get Steam Transaction.
-- `getSteamTransactions` via `vrchat_read` (GET /Steam/transactions) - Read VRChat API: List Steam Transactions.
+- `getSteamTransaction` via `vrchat_read` (GET /steam/transactions/{transactionId}) - Read VRChat API: Get Steam Transaction.
+- `getSteamTransactions` via `vrchat_read` (GET /steam/transactions) - Read VRChat API: List Steam Transactions.
 - `getStore` via `vrchat_read` (GET /economy/store) - Read VRChat API: Get Store.
 - `getStoreShelves` via `vrchat_read` (GET /economy/store/shelves) - Read VRChat API: Get Store Shelves.
 - `getSubscriptions` via `vrchat_read` (GET /subscriptions) - Read VRChat API: List Subscriptions.
-- `getTiliaStatus` via `vrchat_read` (GET /tilia/status) - Read VRChat API: Get Tilia Status.
-- `getTiliaTos` via `vrchat_read` (GET /user/{userId}/tilia/tos) - Read VRChat API: Get Tilia TOS Agreement Status.
 - `getTokenBundles` via `vrchat_read` (GET /tokenBundles) - Read VRChat API: List Token Bundles.
 - `getUserAllGroupPermissions` via `vrchat_read` (GET /users/{userId}/groups/permissions) - Read VRChat API: Get user's permissions for all joined groups.
-- `getUserCreditsEligible` via `vrchat_read` (GET /users/{userId}/credits/eligible) - Read VRChat API: Get User Credits Eligibility.
+- `getUserClientConfig` via `vrchat_read` (GET /users/{userId}/clientConfig) - Read VRChat API: Get User Client Config.
+- `getUserCosmetics` via `vrchat_read` (GET /user/{userId}/cosmetics) - Read VRChat API: List User Cosmetics.
 - `getUserFeedback` via `vrchat_read` (GET /users/{userId}/feedback) - Read VRChat API: Get User Feedback.
 - `getUserGroupInstances` via `vrchat_read` (GET /users/{userId}/instances/groups) - Read VRChat API: Get User Group Instances.
 - `getUserGroupInstancesForGroup` via `vrchat_read` (GET /users/{userId}/instances/groups/{groupId}) - Read VRChat API: Get User Group Instances for a specific Group.
@@ -10020,16 +10583,16 @@ Generated output uses a compact envelope; exact API response content is under `d
 - `getWorldInstance` via `vrchat_read` (GET /worlds/{worldId}/{instanceId}) - Read VRChat API: Get World Instance.
 - `getWorldMetadata` via `vrchat_read` (GET /worlds/{worldId}/metadata) - Read VRChat API: Get World Metadata.
 - `getWorldPublishStatus` via `vrchat_read` (GET /worlds/{worldId}/publish) - Read VRChat API: Get World Publish Status.
+- `getWorldRating` via `vrchat_read` (GET /worlds/{worldId}/rating) - Read VRChat API: Get World Rating.
 - `listProps` via `vrchat_read` (GET /props) - Read VRChat API: List Props.
 - `listStores` via `vrchat_read` (GET /economy/stores) - Read VRChat API: List Stores.
 - `listUserProducts` via `vrchat_read` (GET /user/{userId}/products) - Read VRChat API: List User Products.
 - `searchAvatars` via `vrchat_read` (GET /avatars) - Read VRChat API: Search Avatars.
 - `searchGroupMembers` via `vrchat_read` (GET /groups/{groupId}/members/search) - Read VRChat API: Search Group Members.
+- `searchGroupsStrict` via `vrchat_read` (GET /groups/strictsearch) - Read VRChat API: Search Groups Strictly.
 - `searchUsers` via `vrchat_read` (GET /users) - Read VRChat API: Search All Users.
 - `shareInventoryItemPedestal` via `vrchat_read` (GET /inventory/cloning/pedestal) - Read VRChat API: Share Inventory Item by Pedestal.
 - `spawnInventoryItem` via `vrchat_read` (GET /inventory/spawn) - Read VRChat API: Spawn Inventory Item.
-- `verifyAuthToken` via `vrchat_read` (GET /auth) - Read VRChat API: Verify Auth Token.
-- `verifyLoginPlace` via `vrchat_read` (GET /auth/verifyLoginPlace) - Read VRChat API: Verify Login Place.
 
 ## Auto-generated write router (POST/PUT/PATCH operations)
 Use `vrchat_write` with `operationId`, OpenAPI path/query/header/cookie values under `params`, and JSON payloads under `body`. Use `vrchat_operations` to discover operationIds and `vrchat_operation_details` for exact per-operation parameter and body schemas. Set `writes.allow = false` for read-only mode.
@@ -10102,10 +10665,10 @@ Generated output uses a compact envelope; exact API response content is under `d
 - `acknowledgeNotificationV2` via `vrchat_write` (POST /notifications/{notificationId}/see) - Write VRChat API: Acknowledge NotificationV2.
 - `addGroupGalleryImage` via `vrchat_write` (POST /groups/{groupId}/galleries/{groupGalleryId}/images) - Write VRChat API: Add Group Gallery Image.
 - `addTags` via `vrchat_write` (POST /users/{userId}/addTags) - Write VRChat API: Add User Tags.
-- `addWorldTags` via `vrchat_write` (POST /worlds/{worldId}/addTags) - Write VRChat API: Add World Tags.
 - `banGroupMember` via `vrchat_write` (POST /groups/{groupId}/bans) - Write VRChat API: Ban Group Member.
 - `blockGroup` via `vrchat_write` (POST /groups/{groupId}/block) - Write VRChat API: Block Group.
 - `clearNotifications` via `vrchat_write` (PUT /auth/user/notifications/clear) - Write VRChat API: Clear All Notifications.
+- `completeUserTutorial` via `vrchat_write` (POST /users/{userId}/tutorial) - Write VRChat API: Complete User Tutorial.
 - `consumeOwnInventoryItem` via `vrchat_write` (PUT /inventory/{inventoryItemId}/consume) - Write VRChat API: Consume Own Inventory Item.
 - `createFile` via `vrchat_write` (POST /file) - Write VRChat API: Create File.
 - `createFileVersion` via `vrchat_write` (POST /file/{fileId}) - Write VRChat API: Create File Version.
@@ -10114,12 +10677,11 @@ Generated output uses a compact envelope; exact API response content is under `d
 - `createGroupGallery` via `vrchat_write` (POST /groups/{groupId}/galleries) - Write VRChat API: Create Group Gallery.
 - `createProduct` via `vrchat_write` (POST /products) - Write VRChat API: Create Product.
 - `createProductListingDirect` via `vrchat_write` (POST /listing) - Write VRChat API: Create Product Listing.
+- `createProfileTheme` via `vrchat_write` (POST /profile/theme) - Write VRChat API: Create Profile Theme.
 - `createProp` via `vrchat_write` (POST /props) - Write VRChat API: Create Prop.
+- `createUserModeration` via `vrchat_write` (POST /user/{userId}/moderations) - Write VRChat API: Create User Moderation.
 - `declineGroupInvite` via `vrchat_write` (PUT /groups/{groupId}/invites) - Write VRChat API: Decline Invite from Group.
 - `deleteNotification` via `vrchat_write` (PUT /auth/user/notifications/{notificationId}/hide) - Write VRChat API: Delete Notification.
-- `deleteUser` via `vrchat_write` (PUT /users/{userId}/delete) - Write VRChat API: Delete User.
-- `editPrint` via `vrchat_write` (POST /prints/{printId}) - Write VRChat API: Edit Print.
-- `enable2FA` via `vrchat_write` (POST /auth/twofactorauth/totp/pending) - Write VRChat API: Enable time-based 2FA codes.
 - `enqueueImpostor` via `vrchat_write` (POST /avatars/{avatarId}/impostor/enqueue) - Write VRChat API: Enqueue Impostor generation.
 - `equipOwnInventoryItem` via `vrchat_write` (PUT /inventory/{inventoryItemId}/equip) - Write VRChat API: Equip Own Inventory Item.
 - `finishFileDataUpload` via `vrchat_write` (PUT /file/{fileId}/{versionId}/{fileType}/finish) - Write VRChat API: Finish FileData Upload.
@@ -10128,25 +10690,19 @@ Generated output uses a compact envelope; exact API response content is under `d
 - `leaveGroup` via `vrchat_write` (POST /groups/{groupId}/leave) - Write VRChat API: Leave Group.
 - `markNotificationAsRead` via `vrchat_write` (PUT /auth/user/notifications/{notificationId}/see) - Write VRChat API: Mark Notification As Read.
 - `moderateUser` via `vrchat_write` (POST /auth/user/playermoderations) - Write VRChat API: Moderate User.
-- `publishProp` via `vrchat_write` (PUT /props/{propId}/publish) - Write VRChat API: Publish Prop.
-- `purchaseProductListing` via `vrchat_write` (POST /economy/purchase/listing) - Write VRChat API: Purchase Product Listing.
 - `redeemReward` via `vrchat_write` (POST /reward/redeem) - Write VRChat API: Redeem Reward.
-- `registerUserAccount` via `vrchat_write` (POST /auth/register) - Write VRChat API: Register User Account.
 - `removeTags` via `vrchat_write` (POST /users/{userId}/removeTags) - Write VRChat API: Remove User Tags.
-- `removeWorldTags` via `vrchat_write` (POST /worlds/{worldId}/deleteTags) - Write VRChat API: Remove World Tags.
 - `replyNotificationV2` via `vrchat_write` (POST /notifications/{notificationId}/reply) - Write VRChat API: Reply NotificationV2.
 - `requestInvite` via `vrchat_write` (POST /requestInvite/{userId}) - Write VRChat API: Request Invite.
-- `resendEmailConfirmation` via `vrchat_write` (POST /auth/user/resendEmail) - Write VRChat API: Resend Email Confirmation.
 - `respondGroupJoinRequest` via `vrchat_write` (PUT /groups/{groupId}/requests/{userId}) - Write VRChat API: Respond Group Join request.
 - `respondInvite` via `vrchat_write` (POST /invite/{notificationId}/response) - Write VRChat API: Respond Invite.
-- `respondInviteWithPhoto` via `vrchat_write` (POST /invite/{notificationId}/response/photo) - Write VRChat API: Respond Invite with photo.
 - `respondNotificationV2` via `vrchat_write` (POST /notifications/{notificationId}/respond) - Write VRChat API: Respond NotificationV2.
 - `selectAvatar` via `vrchat_write` (PUT /avatars/{avatarId}/select) - Write VRChat API: Select Avatar.
 - `selectFallbackAvatar` via `vrchat_write` (PUT /avatars/{avatarId}/selectFallback) - Write VRChat API: Select Fallback Avatar.
 - `setGroupGalleryFileOrder` via `vrchat_write` (PUT /files/order) - Write VRChat API: Set Group Gallery File Order.
+- `setWorldRating` via `vrchat_write` (PUT /worlds/{worldId}/rating) - Write VRChat API: Set World Rating.
 - `shareInventoryItemDirect` via `vrchat_write` (POST /inventory/cloning/direct) - Write VRChat API: Share Inventory Item Direct.
 - `startFileDataUpload` via `vrchat_write` (PUT /file/{fileId}/{versionId}/{fileType}/start) - Write VRChat API: Start FileData Upload.
-- `submitContentAgreement` via `vrchat_write` (POST /agreement) - Write VRChat API: Submit Content Agreement.
 - `submitJamContent` via `vrchat_write` (POST /jams/{jamId}/submissions) - Write VRChat API: Submit Jam Content.
 - `submitModerationReport` via `vrchat_write` (POST /moderationReports) - Write VRChat API: Submit Moderation Report.
 - `unmoderateUser` via `vrchat_write` (PUT /auth/user/unplayermoderate) - Write VRChat API: Unmoderate User.
@@ -10157,19 +10713,15 @@ Generated output uses a compact envelope; exact API response content is under `d
 - `updateGroupGallery` via `vrchat_write` (PUT /groups/{groupId}/galleries/{groupGalleryId}) - Write VRChat API: Update Group Gallery.
 - `updateGroupMember` via `vrchat_write` (PUT /groups/{groupId}/members/{userId}) - Write VRChat API: Update Group Member.
 - `updateGroupRepresentation` via `vrchat_write` (PUT /groups/{groupId}/representation) - Write VRChat API: Update Group Representation.
+- `updateInterestsAndPreferences` via `vrchat_write` (PUT /auth/user/interestsAndPreferences) - Write VRChat API: Update Interests and Preferences.
 - `updateInviteMessage` via `vrchat_write` (PUT /message/{userId}/{messageType}/{slot}) - Write VRChat API: Update Invite Message.
 - `updateOwnInventoryItem` via `vrchat_write` (PUT /inventory/{inventoryItemId}) - Write VRChat API: Update Own Inventory Item.
 - `updateProduct` via `vrchat_write` (PUT /products/{productId}) - Write VRChat API: Update Product.
 - `updateProductListingDirect` via `vrchat_write` (PUT /listing/{productId}) - Write VRChat API: Update Product Listing.
+- `updateProfileTheme` via `vrchat_write` (PUT /profile/theme/{themeId}) - Write VRChat API: Update Profile Theme.
 - `updateProp` via `vrchat_write` (PUT /props/{propId}) - Write VRChat API: Update Prop.
-- `updateTiliaTos` via `vrchat_write` (PUT /user/{userId}/tilia/tos) - Write VRChat API: Update Tilia TOS Agreement Status.
+- `updateUserClientConfig` via `vrchat_write` (PUT /users/{userId}/clientConfig) - Write VRChat API: Update User Client Config.
 - `updateUserNote` via `vrchat_write` (POST /userNotes) - Write VRChat API: Update User Note.
-- `uploadIcon` via `vrchat_write` (POST /icon) - Write VRChat API: Upload icon.
-- `uploadPrint` via `vrchat_write` (POST /prints) - Write VRChat API: Upload Print.
-- `verify2FA` via `vrchat_write` (POST /auth/twofactorauth/totp/verify) - Write VRChat API: Verify 2FA code.
-- `verify2FAEmailCode` via `vrchat_write` (POST /auth/twofactorauth/emailotp/verify) - Write VRChat API: Verify 2FA email code.
-- `verifyPending2FA` via `vrchat_write` (POST /auth/twofactorauth/totp/pending/verify) - Write VRChat API: Verify Pending 2FA code.
-- `verifyRecoveryCode` via `vrchat_write` (POST /auth/twofactorauth/otp/verify) - Write VRChat API: Verify 2FA code with Recovery code.
 
 ## Auto-generated delete router (DELETE operations)
 Use `vrchat_delete` with `operationId`, OpenAPI path/query/header/cookie values under `params`, and optional JSON payloads under `body`. This router is annotated destructive. Use `vrchat_operations` to discover operationIds and `vrchat_operation_details` for exact per-operation schemas.
@@ -10240,12 +10792,11 @@ Generated output uses a compact envelope; exact API response content is under `d
 
 - `cancelGroupRequest` via `vrchat_delete` (DELETE /groups/{groupId}/requests) - Write VRChat API: Cancel Group Join Request.
 - `cancelGroupTransfer` via `vrchat_delete` (DELETE /groups/{groupId}/transfer) - Write VRChat API: Cancel Group Transfer.
-- `cancelPending2FA` via `vrchat_delete` (DELETE /auth/twofactorauth/totp/pending) - Write VRChat API: Cancel pending enabling of time-based 2FA codes.
 - `clearAllPlayerModerations` via `vrchat_delete` (DELETE /auth/user/playermoderations) - Write VRChat API: Clear All Player Moderations.
 - `clearFavoriteGroup` via `vrchat_delete` (DELETE /favorite/group/{favoriteGroupType}/{favoriteGroupName}/{userId}) - Write VRChat API: Clear Favorite Group.
+- `clearUserTutorials` via `vrchat_delete` (DELETE /users/{userId}/tutorial) - Write VRChat API: Clear User Tutorials.
 - `closeInstance` via `vrchat_delete` (DELETE /instances/{worldId}:{instanceId}) - Write VRChat API: Close Instance.
 - `deleteAllNotificationV2s` via `vrchat_delete` (DELETE /notifications) - Write VRChat API: Delete All NotificationV2s.
-- `deleteAllUserPersistenceData` via `vrchat_delete` (DELETE /users/{userId}/persist) - Write VRChat API: Delete All User Persistence Data.
 - `deleteFile` via `vrchat_delete` (DELETE /file/{fileId}) - Write VRChat API: Delete File.
 - `deleteFileVersion` via `vrchat_delete` (DELETE /file/{fileId}/{versionId}) - Write VRChat API: Delete File Version.
 - `deleteFriendRequest` via `vrchat_delete` (DELETE /user/{userId}/friendRequest) - Write VRChat API: Delete Friend Request.
@@ -10254,6 +10805,7 @@ Generated output uses a compact envelope; exact API response content is under `d
 - `deleteGroupGallery` via `vrchat_delete` (DELETE /groups/{groupId}/galleries/{groupGalleryId}) - Write VRChat API: Delete Group Gallery.
 - `deleteGroupGalleryImage` via `vrchat_delete` (DELETE /groups/{groupId}/galleries/{groupGalleryId}/images/{groupGalleryImageId}) - Write VRChat API: Delete Group Gallery Image.
 - `deleteGroupInvite` via `vrchat_delete` (DELETE /groups/{groupId}/invites/{userId}) - Write VRChat API: Delete User Invite.
+- `deleteGroupNameplateImage` via `vrchat_delete` (DELETE /groups/{groupId}/nameplate/image) - Write VRChat API: Delete Group Nameplate Image.
 - `deleteImpostor` via `vrchat_delete` (DELETE /avatars/{avatarId}/impostor) - Write VRChat API: Delete generated Impostor.
 - `deleteJamSubmission` via `vrchat_delete` (DELETE /jams/{jamId}/submissions/{jamSubmissionId}) - Write VRChat API: Delete Jam Submission.
 - `deleteModerationReport` via `vrchat_delete` (DELETE /moderationReports/{moderationReportId}) - Write VRChat API: Delete Moderation Report.
@@ -10262,13 +10814,12 @@ Generated output uses a compact envelope; exact API response content is under `d
 - `deletePrint` via `vrchat_delete` (DELETE /prints/{printId}) - Write VRChat API: Delete Print.
 - `deleteProduct` via `vrchat_delete` (DELETE /products/{productId}) - Write VRChat API: Delete Product.
 - `deleteProductListingDirect` via `vrchat_delete` (DELETE /listing/{productId}) - Write VRChat API: Delete Product Listing.
+- `deleteProfileTheme` via `vrchat_delete` (DELETE /profile/theme/{themeId}) - Write VRChat API: Delete Profile Theme.
 - `deleteProp` via `vrchat_delete` (DELETE /props/{propId}) - Write VRChat API: Delete Prop.
 - `deleteUserPersistence` via `vrchat_delete` (DELETE /users/{userId}/{worldId}/persist) - Write VRChat API: Delete User Persistence.
-- `deleteWorldPlatform` via `vrchat_delete` (DELETE /worlds/{worldId}/platform/{publishedPlatform}) - Write VRChat API: Delete World Platform.
-- `disable2FA` via `vrchat_delete` (DELETE /auth/twofactorauth) - Write VRChat API: Disable 2FA.
+- `deleteWorldRating` via `vrchat_delete` (DELETE /worlds/{worldId}/rating) - Write VRChat API: Delete World Rating.
 - `kickGroupMember` via `vrchat_delete` (DELETE /groups/{groupId}/members/{userId}) - Write VRChat API: Kick Group Member.
 - `resetInviteMessage` via `vrchat_delete` (DELETE /message/{userId}/{messageType}/{slot}) - Write VRChat API: Reset Invite Message.
 - `unbanGroupMember` via `vrchat_delete` (DELETE /groups/{groupId}/bans/{userId}) - Write VRChat API: Unban Group Member.
 - `unequipOwnInventorySlot` via `vrchat_delete` (DELETE /inventory/{inventoryItemId}/equip) - Write VRChat API: Unequip Own Inventory Slot.
 - `unfriend` via `vrchat_delete` (DELETE /auth/user/friends/{userId}) - Write VRChat API: Unfriend.
-- `unpublishProp` via `vrchat_delete` (DELETE /props/{propId}/publish) - Write VRChat API: Unpublish Prop.

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import YAML from 'yaml';
-import { fetch } from 'undici';
+import spec from '../src/generated/vrchat-openapi.json' with { type: 'json' };
+import { getBlockedOperationReason } from '../src/core/operationPolicy.js';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { toJSONSchema, type ZodTypeAny } from 'zod';
 import {
@@ -42,8 +42,6 @@ import {
   GeneratedWriteToolOutputSchema,
 } from '../src/schemas/write.js';
 
-const SPEC_PATH = process.env.VRCHAT_MCP_SPEC_PATH ?? 'specs/vrchat-openapi.yaml';
-const SPEC_URL = process.env.VRCHAT_MCP_SPEC_URL ?? 'https://vrchat.community/openapi.yaml';
 const OUTPUT_PATH = 'docs/tools.md';
 
 type ToolEntry = {
@@ -79,21 +77,6 @@ class ToolCollector {
         });
       },
     };
-  }
-}
-
-async function loadSpecText() {
-  try {
-    return await fs.readFile(SPEC_PATH, 'utf8');
-  } catch {
-    const res = await fetch(SPEC_URL);
-    if (!res.ok) {
-      throw new Error(`Failed to fetch spec (${res.status}) from ${SPEC_URL}`);
-    }
-    const text = await res.text();
-    await fs.mkdir(path.dirname(SPEC_PATH), { recursive: true });
-    await fs.writeFile(SPEC_PATH, text, 'utf8');
-    return text;
   }
 }
 
@@ -140,6 +123,7 @@ function buildGeneratedList(spec: any) {
     for (const [method, op] of Object.entries<any>(pathItem ?? {})) {
       if (!op?.operationId) continue;
       const operationId = String(op.operationId);
+      if (getBlockedOperationReason(operationId)) continue;
       if (method.toLowerCase() === 'get') {
         const curated = getCuratedReadToolName(operationId);
         if (readSkip.has(operationId) || curated) continue;
@@ -183,7 +167,7 @@ function renderToolList(entries: ToolEntry[]) {
   let out = '';
   for (const entry of sorted) {
     const suffix = formatAnnotations(entry.annotations);
-    const desc = entry.description ? ` - ${toAscii(entry.description)}${suffix}` : suffix;
+    const desc = entry.description ? ` - ${toAscii(entry.description).replace(/ \(read-only\)\.$/, '.')}${suffix}` : suffix;
     out += `### ${entry.name}\n`;
     if (desc.trim()) {
       out += `${desc.replace(/^ - /, '')}\n\n`;
@@ -201,9 +185,7 @@ function renderToolList(entries: ToolEntry[]) {
 }
 
 async function main() {
-  const specText = await loadSpecText();
-  const spec = YAML.parse(specText);
-  const info = spec.info ?? {};
+  const info = spec.info;
 
   const collector = new ToolCollector();
   registerCuratedAvatarTools(collector.createServer('curated'));
@@ -234,12 +216,10 @@ async function main() {
 
   const { readOps, writeOps, deleteOps } = buildGeneratedList(spec);
 
-  const now = new Date().toISOString();
   const specTitle = typeof info.title === 'string' ? toAscii(info.title) : 'VRChat API';
   const specVersion = typeof info.version === 'string' ? toAscii(info.version) : 'unknown';
 
   let md = '# Tool Catalog (generated)\n\n';
-  md += `Generated: ${now}\n\n`;
   md += `Spec: ${specTitle} (${specVersion})\n\n`;
   md +=
     'This file is generated without starting the MCP server. It reflects curated tools plus the auto-generated tool catalog (curated read/write replacements are omitted).\n\n';

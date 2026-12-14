@@ -21,7 +21,7 @@ export function registerCuratedAvatarTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.avatar.profile'),
     {
-      description: 'Get an avatar profile by avatarId (read-only).',
+      description: 'Get an avatar profile by avatarId.',
       inputSchema: AvatarProfileInputSchema,
       outputSchema: AvatarProfileOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -74,16 +74,9 @@ export function registerCuratedAvatarTools(server: McpServer): void {
     toolName('vrchat.avatar.update'),
     {
       description: [
-        'Edit your own avatar metadata: name, description, releaseStatus, and content tags.',
-        'Asset fields (assetUrl, unityPackageUrl, unityVersion, version) are unreachable — a bad',
-        'value there repoints the avatar at the wrong build with no undo.',
-        'Content tags: content_sex, content_adult, content_violence, content_gore, content_horror.',
-        'Tags merge rather than replace, so author tags survive; clearContentTags strips every',
-        'content_* tag, including ones this build does not know.',
-        'CAUTION — releaseStatus is risky in BOTH directions; confirm intent before changing it.',
-        'Going public can expose a creator’s work against their terms, leak a private avatar, or',
-        'breach VRChat’s content policy depending on what the avatar contains. Going private',
-        'breaks the avatar for everyone currently wearing it. Use dryRun to preview.',
+        'Edit your own avatar metadata. Asset files stay untouched. Preview with dryRun.',
+        'Confirm releaseStatus changes. Public can expose private or restricted work, and private breaks access for current wearers.',
+        'Content tags merge. clearContentTags removes every content_* tag, including unknown ones.',
       ].join(' '),
       inputSchema: AvatarUpdateInputSchema,
       outputSchema: AvatarUpdateOutputSchema,

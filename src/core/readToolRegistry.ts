@@ -35,7 +35,7 @@ export async function registerGeneratedReadTools(
     toolName('vrchat.read'),
     {
       description:
-        'Call an available generated VRChat GET operation by operationId. Use vrchat_operations and vrchat_operation_details to discover params.',
+        'Run a GET by operationId. See vrchat_operation_details for params.',
       inputSchema,
       outputSchema: options.readOutputSchema,
       annotations: readOnlyToolAnnotations,

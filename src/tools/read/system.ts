@@ -17,8 +17,8 @@ const OperationDetailsInputSchema = z.strictObject({
 
 const OperationsInputSchema = z.strictObject({
   kind: z.enum(['read', 'write', 'delete']).describe('Operation kind.').optional(),
-  view: z.enum(['available', 'all']).describe('Show available generated ops or all ops.').optional(),
-  query: z.string().describe('Filter operationId, path, summary, or description.').optional(),
+  view: z.enum(['available', 'all']).describe('Include unavailable operations.').optional(),
+  query: z.string().describe('Search IDs, paths and text.').optional(),
   limit: z.number().int().min(1).max(500).describe('Max operations.').optional(),
 });
 
@@ -76,7 +76,7 @@ export function registerSystemReadTools(server: McpServer): void {
   registerReadTool({
     server,
     name: 'vrchat.config.get',
-    description: 'Fetch API config (read-only).',
+    description: 'Fetch API config.',
     operationId: 'getConfig',
     inputSchema: ReadOptionsSchema.strict(),
   });
@@ -84,7 +84,7 @@ export function registerSystemReadTools(server: McpServer): void {
   registerReadTool({
     server,
     name: 'vrchat.system.time',
-    description: 'Get current system time (read-only).',
+    description: 'Get current system time.',
     operationId: 'getSystemTime',
     inputSchema: ReadOptionsSchema.strict(),
   });
@@ -93,7 +93,7 @@ export function registerSystemReadTools(server: McpServer): void {
     toolName('vrchat.operations'),
     {
       description:
-        'List VRChat OpenAPI operationIds and generated-tool availability for vrchat_read/vrchat_write/vrchat_delete.',
+        'Find API operation IDs and which tools can call them.',
       inputSchema: OperationsInputSchema,
       outputSchema: OperationsOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -116,7 +116,7 @@ export function registerSystemReadTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.operation_details'),
     {
-      description: 'Look up exact OpenAPI params and request body schema for a VRChat operationId.',
+      description: 'Look up API parameters and body by operationId.',
       inputSchema: OperationDetailsInputSchema,
       outputSchema: OperationDetailsOutputSchema,
       annotations: readOnlyToolAnnotations,

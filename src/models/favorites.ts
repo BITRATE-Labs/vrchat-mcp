@@ -37,7 +37,7 @@ export const FavoritedAvatarSummarySchema = z.object({
 
 export const FavoritesReadInputSchema = z.strictObject({
   view: z.enum(['favorites', 'groups', 'group', 'limits', 'avatars']).default('favorites'),
-  type: schemas.FavoriteType.optional().describe('Favorite type. For groups, filters the collection list.'),
+  type: schemas.FavoriteType.optional().describe('Type or collection filter.'),
   tag: z.string().optional(),
   favoriteGroupType: schemas.FavoriteType.optional(),
   favoriteGroupName: z.string().optional(),
@@ -73,11 +73,11 @@ export const FavoritesReadOutputSchema = z.object({
 export const FavoriteAddInputSchema = z.strictObject({
   type: schemas.FavoriteType,
   targetId: z.string().min(1).describe('User/avatar/world ID to favorite.'),
-  tags: z.array(z.string()).min(1).describe('Collection names returned by favorites view=groups; use their type too.'),
+  tags: z.array(z.string()).min(1).describe('Collection names from view=groups. Match the type.'),
 });
 
 export const FavoriteRemoveInputSchema = z.strictObject({
-  favoriteRecordId: schemas.FavoriteID.describe('Favorite record ID, not the target user/avatar/world ID.'),
+  favoriteRecordId: schemas.FavoriteID.describe('Use the favorite record ID.'),
 });
 
 export const FavoriteWriteOutputSchema = z.object({

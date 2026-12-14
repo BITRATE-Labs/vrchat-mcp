@@ -62,6 +62,15 @@ describe('read tools', () => {
     });
   });
 
+  it('marks a short final page truncated if maxItems discards rows', async () => {
+    vi.mocked(callOperation).mockResolvedValueOnce({ url: 'https://example.test', data: [1, 2, 3, 4] });
+    const result = await callReadOperation(
+      'getFriends', {}, { page: { enabled: true, size: 50, maxItems: 2 } }
+    );
+    expect(result.data).toEqual([1, 2]);
+    expect(result.page).toMatchObject({ pages: 1, items: 2, truncated: true });
+  });
+
   it('marks pagination truncated when maxItems reached', async () => {
     const mock = vi.mocked(callOperation);
     mock.mockResolvedValue({ url: 'https://api.vrchat.cloud/api/1/friends', data: [1, 2] });

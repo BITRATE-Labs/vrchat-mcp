@@ -55,6 +55,7 @@ describe('callOperation behavior', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (prevSpec === undefined) {
       delete process.env.VRCHAT_MCP_SPEC_URL;
     } else {
@@ -246,7 +247,8 @@ describe('callOperation behavior', () => {
     expect((captured as { retryable?: unknown }).retryable).toBe(false);
   });
 
-  it('uses the observed live instance-update route when the community spec lacks it', async () => {
+  it('uses the bundled instance-update route without a spec download', async () => {
+    process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
     process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
     const headers = new Headers();
     vi.mocked(undiciFetch).mockResolvedValueOnce({
@@ -269,6 +271,45 @@ describe('callOperation behavior', () => {
     expect(init?.method).toBe('PUT');
     expect(init?.body).toBe(JSON.stringify({ calendarEntryId: 'cal_1' }));
   });
+
+  it('uses the project contact and repeats each multi-valued audit filter', async () => {
+    vi.stubEnv('VRCHAT_MCP_USER_AGENT', undefined);
+    vi.stubEnv('VRCHAT_MCP_CONFIG_FILE', undefined);
+    process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
+    vi.mocked(undiciFetch).mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      text: () => Promise.resolve('{}'),
+    } as Response);
+    const callOperation = await loadCallOperation();
+    const filters = {
+      actorIds: ['usr_1', 'usr_2'],
+      targetIds: ['usr_3', 'usr_4'],
+      eventTypes: ['group.member.join', 'group.member.leave'],
+    };
+    await callOperation({ operationId: 'getGroupAuditLogs', params: { groupId: 'grp_1', ...filters } });
+    const [url, init] = vi.mocked(undiciFetch).mock.calls[0];
+    expect(undiciFetch).toHaveBeenCalledTimes(1);
+    if (typeof url !== 'string') throw new Error('Expected a string URL.');
+    const { searchParams } = new URL(url);
+    for (const [key, values] of Object.entries(filters)) {
+      expect(searchParams.getAll(key)).toEqual(values);
+    }
+    expect((init?.headers as Headers).get('user-agent')).toMatch(
+      /^VRChatMCP\/\d+\.\d+\.\d+ https:\/\/github\.com\/BITRATE-Labs\/vrchat-mcp\/issues$/
+    );
+  });
+
+  it.each(['getRecoveryCodes', 'verifyAuthToken', 'getDeviceAuthInfo', 'approveDeviceAuth', 'resetPassword', 'deleteUser'])(
+    'blocks %s before touching the account even when writes are enabled', async (operationId) => {
+      process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
+      process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
+      const callOperation = await loadCallOperation();
+      await expect(callOperation({ operationId })).rejects.toThrow('disabled');
+      expect(undiciFetch).not.toHaveBeenCalled();
+    },
+  );
 
   it('throws on unknown operationId', async () => {
     process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';

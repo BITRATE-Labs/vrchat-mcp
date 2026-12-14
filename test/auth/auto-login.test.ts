@@ -180,7 +180,11 @@ describe('headless auto-login', () => {
   );
 
   it('does not submit a code when the account uses email 2FA', async () => {
-    loginFetch.mockResolvedValue(loginResponse(200, { requiresTwoFactorAuth: ['emailOtp'] }));
+    loginFetch.mockResolvedValue(
+      loginResponse(200, { requiresTwoFactorAuth: ['emailOtp'] }, [
+        `auth=${NEW_AUTH}; Domain=vrchat.cloud; Path=/`,
+      ])
+    );
     vi.mocked(apiFetch).mockResolvedValueOnce(missingCredentials());
     const { callOperation } = await newProcess(T0);
 
@@ -192,6 +196,65 @@ describe('headless auto-login', () => {
     expect(loginFetch).toHaveBeenCalledTimes(1);
     expect(loginFetch.mock.calls[0]?.[0]).toBe('https://api.vrchat.cloud/api/1/auth/user');
     expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(existsSync(cookieFile)).toBe(false);
+  });
+
+  it('does not save challenge cookies if the server returns verified false with HTTP 200', async () => {
+    loginFetch
+      .mockResolvedValueOnce(
+        loginResponse(200, { requiresTwoFactorAuth: ['totp'] }, [
+          `auth=${NEW_AUTH}; Domain=vrchat.cloud; Path=/`,
+        ])
+      )
+      .mockResolvedValueOnce(
+        loginResponse(200, { verified: false }, [
+          `twoFactorAuth=${NEW_2FA}; Domain=vrchat.cloud; Path=/`,
+        ])
+      );
+    const { tryAutoLogin, authManager } = await newProcess(T0);
+    expect(await tryAutoLogin()).toMatchObject({ ok: false });
+    expect(existsSync(cookieFile)).toBe(false);
+    expect(await authManager.getCookieValue('auth')).toBeUndefined();
+    expect(authManager.getStatus()).toEqual({ loggedIn: false });
+  });
+
+  it('persists a browser session only after the original email challenge succeeds', async () => {
+    loginFetch
+      .mockResolvedValueOnce(
+        loginResponse(200, { requiresTwoFactorAuth: ['emailOtp'] }, [
+          `auth=${NEW_AUTH}; Domain=vrchat.cloud; Path=/`,
+        ])
+      )
+      .mockResolvedValueOnce(loginResponse(401, {}, ['auth=invalid; Path=/']))
+      .mockResolvedValueOnce(loginResponse(200, { verified: true }));
+    const { authManager } = await newProcess(T0);
+    const { url } = await authManager.startLoginServer();
+    onTestFinished(() => authManager.logout());
+    const submit = async (fields: Record<string, string>) => {
+      const response = await realFetch(url.replace('/?', '/submit?'), {
+        method: 'POST',
+        body: new URLSearchParams(fields),
+      });
+      return response.text();
+    };
+
+    await submit({ username: USERNAME, password: PASSWORD });
+    expect(existsSync(cookieFile)).toBe(false);
+    expect(await submit({ factorKind: 'emailOtp', code: '000000' })).toContain('verify failed');
+    expect(existsSync(cookieFile)).toBe(false);
+    expect(await submit({ factorKind: 'emailOtp', code: '123456' })).toContain('Login successful');
+    expect(loginFetch).toHaveBeenCalledTimes(3);
+    expect(loginFetch.mock.calls[2]?.[0]).toBe(
+      'https://api.vrchat.cloud/api/1/auth/twofactorauth/emailotp/verify'
+    );
+    expect(loginFetch.mock.calls[2]?.[1]?.headers).toMatchObject({ cookie: `auth=${NEW_AUTH}` });
+    const stored = await readFile(cookieFile, 'utf8');
+    expect(stored).toContain(NEW_AUTH);
+    expect(stored).not.toContain(PASSWORD);
+    expect(stored).not.toContain(USERNAME);
+    const { authManager: restarted } = await newProcess(T0);
+    await restarted.init();
+    expect(restarted.getStatus()).toEqual({ loggedIn: true });
   });
 
   it('rejects a TOTP secret that is not base32 without contacting VRChat', async () => {

@@ -110,10 +110,12 @@ describe('mcp e2e (mock writes)', () => {
     const client = harness!.client;
     const result = await client.callTool({
       name: 'vrchat_profile_update',
-      arguments: { bio: 'Mock bio update' },
+      arguments: { bio: 'Mock bio update', pronouns: 'they/them' },
     });
-    const structured = result.structuredContent as { user?: { bio?: string } } | undefined;
-    expect(structured?.user?.bio).toBe('Mock bio update');
+    expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).toMatchObject({
+      user: { bio: 'Mock bio update', pronouns: 'they/them' },
+    });
   });
 
   it('lists upcoming group events', async () => {

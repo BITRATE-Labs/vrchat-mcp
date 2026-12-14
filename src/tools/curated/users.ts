@@ -47,7 +47,7 @@ export function registerCuratedUserTools(server: McpServer): void {
     toolName('vrchat.me'),
     {
       description:
-        'Get your profile (read-only). Use view=presence/summary/profile presets; provide fields to override. Optionally include a paged list of your groups.',
+        'Read your presence or profile. Use fields to override the view.',
       inputSchema: CurrentUserProfileInputSchema,
       outputSchema: UserProfileOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -118,7 +118,7 @@ export function registerCuratedUserTools(server: McpServer): void {
     toolName('vrchat.user.profile'),
     {
       description:
-        "Get a user profile (read-only). Optionally include a paged list of the user's groups.",
+        "Get a user profile and optional groups.",
       inputSchema: UserProfileInputSchema,
       outputSchema: UserProfileOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -224,7 +224,7 @@ export function registerCuratedUserTools(server: McpServer): void {
     toolName('vrchat.profile.update'),
     {
       description:
-        'Update your profile fields (bio, bioLinks, pronouns, userIcon, booping, content filters). Status is preserved automatically.',
+        'Update your bio, links and icon or change pronouns, booping and content filters. Combining these sends two requests.',
       inputSchema: ProfileUpdateInputSchema,
       outputSchema: ProfileUpdateOutputSchema,
       annotations: writeToolAnnotations,

@@ -16,15 +16,15 @@ export const InviteSelfOutputSchema = z.object({
 export const InviteUserSchema = z.strictObject({
   userId: schemas.UserID,
   worldId: schemas.WorldID.optional().describe(
-    'World of the target instance. Pair with instanceId.'
+    'Pair with instanceId.'
   ),
   instanceId: schemas.InstanceID.optional().describe(
-    'Instance to invite into. Pair with worldId, or pass the full "wrld_:instance" string here. VRChat rejects a bare instance ID on its own.'
+    'Pair with worldId or supply the full location.'
   ),
   location: z
     .string()
     .optional()
-    .describe('Full location string like "wrld_:instance". Simplest option when you have it.'),
+    .describe('Full worldId:instanceId.'),
   messageSlot: z.number().int().min(0).max(11).optional(),
 }).superRefine((input, ctx) => {
   // Silently preferring location over an explicit pair would invite people to a different

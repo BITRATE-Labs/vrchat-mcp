@@ -77,6 +77,23 @@ jobs:
           grep "  ${archive}$" "${checksums}" | sha256sum -c -
           tar -xzf "${archive}"
 
+      # The registry checks the live npm metadata, which can lag a successful publish.
+      - name: Wait for the exact npm version and MCP name
+        env:
+          PACKAGE_VERSION: ${{ steps.release.outputs.package_version }}
+        run: |
+          package="@basicbit/vrchat-mcp@${PACKAGE_VERSION}"
+          expected="$(node -p "require('./server.json').name")"
+          for attempt in {1..12}; do
+            if actual="$(npm view "$package" mcpName --prefer-online --fetch-retries=0 --fetch-timeout=10000)" && [ "$actual" = "$expected" ]; then
+              exit 0
+            fi
+            echo "Waiting for npm metadata for $package (attempt $attempt/12)."
+            if [ "$attempt" -lt 12 ]; then sleep 10; fi
+          done
+          echo "npm did not return the expected MCP name. Retry the workflow for the same tag." >&2
+          exit 1
+
       - name: Publish MCP Registry metadata
         run: |
           ./mcp-publisher login github-oidc

@@ -25,6 +25,9 @@ updates:
         dependency-type: development
         patterns:
           - '*'
+        # Keep compiler upgrades isolated from the eslint parser's peer range.
+        exclude-patterns:
+          - typescript
       npm-security:
         applies-to: security-updates
         patterns:

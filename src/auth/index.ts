@@ -9,22 +9,26 @@ import { getCookieStore } from './cookieStore.js';
 
 const MAX_LOGIN_BODY_BYTES = 16 * 1024;
 
+const AUTH_ORIGIN = 'https://api.vrchat.cloud';
+type FactorKind = 'totp' | 'emailOtp';
+
 export interface AuthStatus extends Record<string, unknown> {
   loggedIn: boolean;
+  pendingTwoFactor?: FactorKind;
+}
+
+interface LoginAttempt {
+  jar: CookieJar;
+  factor?: FactorKind;
 }
 
 class AuthError extends Error {
-  kind?: 'totp' | 'emailOtp' | 'unknown';
-  isChallenge: boolean;
   constructor(
     message: string,
-    kind?: 'totp' | 'emailOtp' | 'unknown',
-    options: { isChallenge?: boolean } = {}
+    readonly kind?: FactorKind
   ) {
     super(message);
     this.name = 'AuthError';
-    this.kind = kind;
-    this.isChallenge = options.isChallenge === true;
   }
 }
 
@@ -129,13 +133,72 @@ function isAllowedLoopbackOrigin(origin: string, expectedPort: number): boolean 
   );
 }
 
+async function hasAuthCookie(jar: CookieJar): Promise<boolean> {
+  const cookies = await jar.getCookies(AUTH_ORIGIN);
+  return cookies.some((cookie) => cookie.key === 'auth' && cookie.value.length > 0);
+}
+
+async function applyCookies(jar: CookieJar, url: string, headers: string[]): Promise<void> {
+  for (const header of headers) await jar.setCookie(header, url);
+}
+
+// Keep the challenge separate from both the API client and durable storage.
+// Verification uses the original auth cookie, so we never retain a password.
+async function beginLogin(username: string, password: string): Promise<LoginAttempt> {
+  const basic = Buffer.from(`${username}:${password}`).toString('base64');
+  const response = await fetch(`${AUTH_ORIGIN}/api/1/auth/user`, {
+    method: 'GET',
+    headers: { authorization: `Basic ${basic}`, 'user-agent': loginUserAgent() },
+  });
+  if (response.status !== 200) throw new AuthError(`Login failed: ${response.status}`);
+
+  const body = await response.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new AuthError('VRChat returned an unreadable login response.');
+  }
+  const factors = 'requiresTwoFactorAuth' in body ? body.requiresTwoFactorAuth : [];
+  if (!Array.isArray(factors)) throw new AuthError('Unexpected verification request.');
+  const jar = new CookieJar();
+  await applyCookies(jar, AUTH_ORIGIN, response.headers.getSetCookie());
+  if (!(await hasAuthCookie(jar))) throw new AuthError('VRChat did not return a session cookie.');
+  if (factors.length === 0) return { jar };
+  if (factors.includes('totp')) return { jar, factor: 'totp' };
+  if (factors.includes('emailOtp')) return { jar, factor: 'emailOtp' };
+  throw new AuthError('VRChat requested an unsupported verification method.');
+}
+
+async function verifyCode(jar: CookieJar, factor: FactorKind, code: string): Promise<void> {
+  const response = await fetch(
+    `${AUTH_ORIGIN}/api/1/auth/twofactorauth/${factor.toLowerCase()}/verify`,
+    {
+      method: 'POST',
+      headers: {
+        cookie: await jar.getCookieString(AUTH_ORIGIN),
+        'content-type': 'application/json',
+        'user-agent': loginUserAgent(),
+      },
+      body: JSON.stringify({ code }),
+    }
+  );
+  if (response.status !== 200) {
+    const label = factor === 'totp' ? 'TOTP' : 'Email OTP';
+    throw new AuthError(`${label} verify failed: ${response.status}`, factor);
+  }
+  const body = await response.json().catch(() => null);
+  if (!body || typeof body !== 'object' || !('verified' in body) || body.verified !== true) {
+    throw new AuthError('VRChat did not verify the code.', factor);
+  }
+  await applyCookies(jar, AUTH_ORIGIN, response.headers.getSetCookie());
+  if (!(await hasAuthCookie(jar))) throw new AuthError('Session expired. Start a new login.');
+}
+
 class AuthManager {
   private jar = new CookieJar();
   private server: ReturnType<typeof createServer> | null = null;
   private serverToken: string | null = null;
   private port: number | null = null;
   private loggedIn = false;
-  private pendingCreds: { username: string; password: string } | null = null;
+  private pending: LoginAttempt | null = null;
   private store = getCookieStore();
   private events = new EventEmitter();
   private loginQueue: Promise<unknown> = Promise.resolve();
@@ -154,14 +217,9 @@ class AuthManager {
     const loaded = await this.store.load();
     if (loaded) {
       this.jar = loaded;
-      this.loggedIn = await this.hasAuthCookie();
+      this.loggedIn = await hasAuthCookie(this.jar);
     }
     this.emitStatus();
-  }
-
-  private async hasAuthCookie(): Promise<boolean> {
-    const cookies = await this.jar.getCookies('https://api.vrchat.cloud');
-    return cookies.some((c) => c.key === 'auth' || c.key === 'twoFactorAuth');
   }
 
   clearCookies() {
@@ -182,13 +240,12 @@ class AuthManager {
   }
 
   async setCookiesFromResponse(url: string, setCookieHeaders: string[]) {
-    for (const setCookie of setCookieHeaders) {
-      await this.jar.setCookie(setCookie, url);
-    }
+    await applyCookies(this.jar, url, setCookieHeaders);
     await this.persist();
   }
 
   getStatus(): AuthStatus {
+    if (this.pending?.factor) return { loggedIn: false, pendingTwoFactor: this.pending.factor };
     return { loggedIn: this.loggedIn };
   }
 
@@ -201,16 +258,27 @@ class AuthManager {
     this.events.emit('status', this.getStatus());
   }
 
-  async logout() {
+  private async resetLogin() {
     this.loggedIn = false;
     this.clearCookies();
-    this.pendingCreds = null;
+    this.pending = null;
     await this.store.clear();
-    if (this.server) {
-      this.server.close();
-      this.server = null;
-      this.port = null;
-    }
+    this.emitStatus();
+  }
+
+  async logout() {
+    this.server?.close();
+    this.server = null;
+    this.serverToken = null;
+    this.port = null;
+    await this.serializeLogin(() => this.resetLogin());
+  }
+
+  private async completeLogin(jar: CookieJar) {
+    this.jar = jar;
+    this.pending = null;
+    this.loggedIn = true;
+    await this.persist();
     this.emitStatus();
   }
 
@@ -218,15 +286,15 @@ class AuthManager {
   loginHeadless(username: string, password: string, totp: string): Promise<void> {
     return this.serializeLogin(async () => {
       try {
-        await this.performLogin(username, password, totp);
+        const { jar, factor } = await beginLogin(username, password);
+        if (factor === 'emailOtp') throw new AuthError('Email verification required.', factor);
+        if (factor) await verifyCode(jar, factor, totp);
+        await this.completeLogin(jar);
       } catch (err) {
         this.loggedIn = false;
         this.emitStatus();
         throw err;
       }
-      this.loggedIn = true;
-      await this.persist();
-      this.emitStatus();
     });
   }
 
@@ -241,6 +309,7 @@ class AuthManager {
     this.serverToken = token;
 
     this.server = createServer((req, res) => {
+      res.setHeader('cache-control', 'no-store');
       this.handleRequest(req, res).catch((err) => {
         logger.error('auth server error', { message: (err as Error).message });
         res.statusCode = 500;
@@ -328,28 +397,6 @@ class AuthManager {
     );
   }
 
-  private renderAuthError(
-    res: ServerResponse,
-    token: string,
-    err: unknown,
-    username: string
-  ): boolean {
-    if (!(err instanceof AuthError) || !err.kind || err.kind === 'unknown') {
-      return false;
-    }
-
-    const isChallenge = err.isChallenge;
-    const notice =
-      err.kind === 'emailOtp' ? 'Email verification required' : 'Authenticator code required';
-    this.renderForm(res, token, {
-      error: isChallenge ? undefined : err.message,
-      notice: isChallenge ? notice : undefined,
-      stage: err.kind === 'totp' ? 'totp' : 'emailOtp',
-      usernameHint: username,
-    });
-    return true;
-  }
-
   private renderPage(res: ServerResponse, body: string) {
     res.setHeader('content-type', 'text/html; charset=utf-8');
     // 'no-referrer' makes browsers send `Origin: null` on the login form POST
@@ -417,7 +464,10 @@ class AuthManager {
     const origin = req.headers.origin;
     if (origin && !isAllowedLoopbackOrigin(origin, this.port)) {
       res.statusCode = 403;
-      res.end('Invalid origin');
+      const detail = origin === 'null' ? 'The browser sent a null origin. ' : '';
+      res.end(
+        `Invalid origin. ${detail}Open the original login link in a browser at http://127.0.0.1:${this.port}. If forwarding, use the same local port.`
+      );
       return null;
     }
 
@@ -432,49 +482,62 @@ class AuthManager {
     return { urlObj, token };
   }
 
-  private async handleSubmit(req: IncomingMessage, res: ServerResponse, token: string) {
-    const params = await this.parseBody(req);
-    const submission = parseLoginSubmission(params);
-
-    if (submission.usernameInput || submission.passwordInput) {
-      this.pendingCreds = {
-        username: submission.usernameInput,
-        password: submission.passwordInput,
-      };
-    }
-
-    const creds = this.pendingCreds ?? {
-      username: submission.usernameInput,
-      password: submission.passwordInput,
-    };
-    if (!creds.username || !creds.password) {
-      this.renderForm(res, token, { error: 'Username and password are required.' });
-      return;
-    }
-
-    await this.serializeLogin(async () => {
-      try {
-        await this.performLogin(
-          creds.username,
-          creds.password,
-          submission.totp,
-          submission.emailOtp
+  private async browserLoginAttempt(submission: LoginSubmission): Promise<LoginAttempt> {
+    const { usernameInput, passwordInput } = submission;
+    if (!usernameInput && !passwordInput) {
+      if (this.pending) return this.pending;
+      if (submission.totp || submission.emailOtp) {
+        throw new AuthError(
+          'Start a new login and keep the same MCP server running until verification finishes.'
         );
-        this.loggedIn = true;
-        this.pendingCreds = null;
-        await this.persist();
-        this.emitStatus();
-        res.statusCode = 200;
+      }
+    }
+    if (!usernameInput || !passwordInput) {
+      throw new AuthError('Username and password are required.');
+    }
+    if (this.loggedIn) await this.resetLogin();
+    this.pending = null;
+    return beginLogin(usernameInput, passwordInput);
+  }
+
+  private async handleSubmit(req: IncomingMessage, res: ServerResponse, token: string) {
+    const submission = parseLoginSubmission(await this.parseBody(req));
+    await this.serializeLogin(async () => {
+      if (token !== this.serverToken) {
+        res.statusCode = 403;
+        res.end('Invalid token');
+        return;
+      }
+      try {
+        const attempt = await this.browserLoginAttempt(submission);
+        const { jar, factor } = attempt;
+        if (factor) {
+          this.pending = attempt;
+          const code = submission[factor];
+          if (!code) {
+            this.emitStatus();
+            this.renderForm(res, token, {
+              notice:
+                factor === 'emailOtp'
+                  ? 'Email verification required'
+                  : 'Authenticator code required',
+              stage: factor,
+              usernameHint: submission.usernameInput,
+            });
+            return;
+          }
+          await verifyCode(jar, factor, code);
+        }
+        await this.completeLogin(jar);
         this.renderSuccess(res);
       } catch (err) {
-        this.loggedIn = false;
-        if (this.renderAuthError(res, token, err, creds.username)) {
-          return;
-        }
-        this.clearCookies();
-        this.pendingCreds = null;
-        const msg = err instanceof Error ? err.message : 'Login failed';
-        this.renderForm(res, token, { error: msg });
+        if (!(err instanceof AuthError && err.kind)) this.pending = null;
+        this.emitStatus();
+        this.renderForm(res, token, {
+          stage: this.pending?.factor,
+          error:
+            err instanceof AuthError ? err.message : 'Could not complete login. Please try again.',
+        });
       }
     });
   }
@@ -485,16 +548,12 @@ class AuthManager {
     const { urlObj, token } = context;
 
     if (req.method === 'GET' && urlObj.pathname === '/') {
-      this.renderForm(res, token);
+      this.renderForm(res, token, { stage: this.pending?.factor });
       return;
     }
 
     if (req.method === 'GET' && urlObj.pathname === '/reset') {
-      this.loggedIn = false;
-      this.pendingCreds = null;
-      this.clearCookies();
-      await this.store.clear();
-      this.emitStatus();
+      await this.serializeLogin(() => this.resetLogin());
       this.renderForm(res, token);
       return;
     }
@@ -516,88 +575,6 @@ class AuthManager {
 
     res.statusCode = 404;
     res.end('Not found');
-  }
-
-  private async performLogin(username: string, password: string, totp?: string, emailOtp?: string) {
-    const basic = Buffer.from(`${username}:${password}`).toString('base64');
-    const res1 = await fetch('https://api.vrchat.cloud/api/1/auth/user', {
-      method: 'GET',
-      headers: {
-        authorization: `Basic ${basic}`,
-        'user-agent': loginUserAgent(),
-      },
-    });
-
-    const setCookies1 = res1.headers.getSetCookie?.() ?? [];
-    await this.setCookiesFromResponse('https://api.vrchat.cloud', setCookies1);
-    const body1 = (await res1.json().catch(() => ({}))) as any;
-    const requires2fa = Array.isArray(body1?.requiresTwoFactorAuth)
-      ? (body1.requiresTwoFactorAuth as string[])
-      : [];
-
-    if (requires2fa.length) {
-      const cookieHeader = await this.getCookieHeader('https://api.vrchat.cloud');
-      if (requires2fa.includes('totp')) {
-        if (!totp) {
-          throw new AuthError(
-            '2FA required (TOTP). Enter the code from your authenticator app.',
-            'totp',
-            { isChallenge: true }
-          );
-        }
-        const res2 = await fetch('https://api.vrchat.cloud/api/1/auth/twofactorauth/totp/verify', {
-          method: 'POST',
-          headers: {
-            cookie: cookieHeader,
-            'content-type': 'application/json',
-            'user-agent': loginUserAgent(),
-          },
-          body: JSON.stringify({ code: totp }),
-        });
-        const setCookies2 = res2.headers.getSetCookie?.() ?? [];
-        await this.setCookiesFromResponse('https://api.vrchat.cloud', setCookies2);
-        if (res2.status !== 200) {
-          throw new AuthError(`TOTP verify failed: ${res2.status}`, 'totp');
-        }
-        return;
-      }
-
-      if (requires2fa.includes('emailOtp')) {
-        if (!emailOtp) {
-          throw new AuthError(
-            '2FA required (Email OTP). Check your email and enter the code.',
-            'emailOtp',
-            { isChallenge: true }
-          );
-        }
-        const res2 = await fetch(
-          'https://api.vrchat.cloud/api/1/auth/twofactorauth/emailotp/verify',
-          {
-            method: 'POST',
-            headers: {
-              cookie: cookieHeader,
-              'content-type': 'application/json',
-              'user-agent': loginUserAgent(),
-            },
-            body: JSON.stringify({ code: emailOtp }),
-          }
-        );
-        const setCookies2 = res2.headers.getSetCookie?.() ?? [];
-        await this.setCookiesFromResponse('https://api.vrchat.cloud', setCookies2);
-        if (res2.status !== 200) {
-          throw new AuthError(`Email OTP verify failed: ${res2.status}`, 'emailOtp');
-        }
-        return;
-      }
-
-      throw new AuthError(`2FA required (${requires2fa.join(', ')}).`, 'unknown');
-    }
-
-    if (res1.status === 200) {
-      return;
-    }
-
-    throw new Error(`Login failed: ${res1.status}`);
   }
 
   private async persist() {

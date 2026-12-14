@@ -14,7 +14,7 @@ export function registerCuratedStatusTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.status.get'),
     {
-      description: 'Get your current status + description (read-only).',
+      description: 'Get your current status + description.',
       inputSchema: z.strictObject({}).default({}),
       outputSchema: StatusGetOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -37,7 +37,7 @@ export function registerCuratedStatusTools(server: McpServer): void {
     toolName('vrchat.status.set'),
     {
       description:
-        'Set your status + description (write). Requires status or color (blue/green/orange/red); if both are provided they must agree. Defaults to current user.',
+        'Set status and message. Use a status or matching color.',
       inputSchema: StatusSetInputSchema,
       outputSchema: StatusSetOutputSchema,
       annotations: writeToolAnnotations,

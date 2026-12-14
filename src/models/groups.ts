@@ -80,40 +80,49 @@ export const GroupProfileOutputSchema = z.object({
 });
 
 export const GroupMembersInputSchema = z.strictObject({
-  groupId: schemas.GroupID.describe('Exact group ID. Provide groupId or shortCode.').optional(),
+  groupId: schemas.GroupID.describe('Group ID or use shortCode.').optional(),
   shortCode: z
     .string()
-    .describe('Exact group short code. Provide groupId or shortCode.')
+    .describe('Exact code if omitting groupId.')
     .optional(),
-  roleId: schemas.GroupRoleID.describe('Only include members with this role.').optional(),
-  sort: z.string().describe('VRChat group-member sort expression.').optional(),
+  roleId: schemas.GroupRoleID.describe('Filter by role.').optional(),
+  sort: z
+    .string()
+    .describe('Full lists default to joinedAt:asc.')
+    .optional(),
   view: z
     .enum(['page', 'all'])
     .default('page')
     .optional()
     .describe(
-      'page fetches one bounded API page; all explicitly loads and caches a rate-aware snapshot capped at 10,000 members.'
+      'One page or a snapshot of up to 10,000 rows.'
     ),
   pageSize: z
     .number()
     .int()
     .min(1)
     .max(100)
-    .describe('Members to fetch when view=page. Ignored when view=all.')
+    .describe('Rows for view=page only.')
     .optional(),
   offset: z
     .number()
     .int()
     .min(0)
-    .describe('Starting member offset when view=page. Ignored when view=all.')
+    .describe('Offset for view=page only.')
     .optional(),
 });
 
 export const GroupMembersOutputSchema = z.object({
   groupId: schemas.GroupID,
   view: z.enum(['page', 'all']),
-  returnedMembers: z.number().int().min(0),
+  returnedMembers: z.number().int().min(0).describe('Unique user count.'),
   truncated: z.boolean(),
+  incomplete: z
+    .boolean()
+    .describe('Row cap or lost rows in view=all.')
+    .optional(),
+  duplicateRows: z.number().int().min(0).describe('Rows with a repeated user ID.').optional(),
+  missingUserIdRows: z.number().int().min(0).describe('Rows without a usable user ID.').optional(),
   stale: z.boolean(),
   page: GroupPageSchema.optional(),
   members: z.array(GroupMemberSchema),
@@ -198,37 +207,37 @@ export const GroupRolesManageToolSchema = z.strictObject({
     'update_role',
     'delete_role',
   ]),
-  groupId: schemas.GroupID.optional().describe('Target group. Provide groupId or shortCode.'),
-  shortCode: z.string().optional().describe('Target group short code. Provide groupId or shortCode.'),
+  groupId: schemas.GroupID.optional().describe('Group ID or use shortCode.'),
+  shortCode: z.string().optional().describe('Exact code if omitting groupId.'),
   userId: schemas.UserID
     .optional()
-    .describe('Member to act on. REQUIRED for assign_member_role and remove_member_role.'),
+    .describe('Required to assign or remove a member role.'),
   groupRoleId: schemas.GroupRoleID
     .optional()
     .describe(
-      'Existing role to act on. REQUIRED for assign_member_role, remove_member_role, update_role and delete_role. Not used by create_role.'
+      'Existing role ID, required except for create_role.'
     ),
   roleId: schemas.GroupRoleID
     .optional()
     .describe(
-      'create_role only, and optional there: requests a specific ID for the new role instead of letting VRChat assign one. This is NOT the role being edited — that is groupRoleId.'
+      'Optional ID for a new role. Only for create_role.'
     ),
-  name: z.string().optional().describe('Role name. Used by create_role and update_role.'),
+  name: z.string().optional().describe('Name for create or update.'),
   description: z
     .string()
     .optional()
-    .describe('Role description. Used by create_role and update_role.'),
+    .describe('Description for create or update.'),
   permissions: z
     .array(schemas.GroupPermissions)
     .optional()
     .describe(
-      'Complete permission list for the role, replacing the previous one. Used by create_role and update_role. Note group-members-remove and group-bans-manage each require group-members-manage on the same role.'
+      'Replace all permissions. group-members-remove and group-bans-manage each require group-members-manage.'
     ),
   isSelfAssignable: z
     .boolean()
     .optional()
-    .describe('Whether members can assign this role to themselves. create_role and update_role.'),
-  order: z.number().int().optional().describe('Display order of the role. update_role only.'),
+    .describe('Allow members to self-assign.'),
+  order: z.number().int().optional().describe('Order for update_role.'),
 });
 
 export const GroupRolesManageOutputSchema = z.object({
@@ -265,13 +274,13 @@ const GroupPostBodySchema = z.object({
   title: z.string().min(1).describe('Post title.'),
   text: z.string().min(1).describe('Post body text.'),
   visibility: schemas.GroupPostVisibility.describe(
-    'group restricts the post to members; public shows it on the group page.'
+    'Members only or public group page.'
   ),
   roleIds: schemas.GroupRoleIDList.describe(
-    'Restrict the post to these group roles. Omit to show it to everyone who can see the post.'
+    'Optional role restrictions.'
   ).optional(),
   imageId: schemas.FileID.describe(
-    'Existing VRChat file ID to attach as the post image.'
+    'Uploaded image file ID.'
   ).optional(),
   // .default().optional() rather than .default() alone: the former keeps the false
   // default while leaving the field out of the advertised required list.
@@ -280,15 +289,15 @@ const GroupPostBodySchema = z.object({
     .default(false)
     .optional()
     .describe(
-      'Notify group members. Defaults to false; set true only when the post warrants a ping.'
+      'Notify members (default false).'
     ),
 });
 
 const GroupPostTargetSchema = z.object({
-  groupId: schemas.GroupID.describe('Exact group ID. Provide groupId or shortCode.').optional(),
+  groupId: schemas.GroupID.describe('Group ID or use shortCode.').optional(),
   shortCode: z
     .string()
-    .describe('Exact group short code. Provide groupId or shortCode.')
+    .describe('Exact code if omitting groupId.')
     .optional(),
 });
 
@@ -300,20 +309,20 @@ export const GroupPostUpdateInputSchema = GroupPostBodySchema.partial()
   .extend(GroupPostTargetSchema.shape)
   .extend({
     postId: schemas.NotificationID.describe(
-      'Post ID from vrchat_group_post_create or vrchat_group_posts_recent. Shaped like a notification ID (not_...).'
+      'Post ID from vrchat_group_posts_recent.'
     ),
     roleIds: schemas.GroupRoleIDList.describe(
-      'Replace the post role restrictions. Omit to keep the current roles; pass an empty array to clear them.'
+      'Omit to keep roles or pass [] to clear.'
     ).optional(),
     imageId: schemas.FileID.nullable()
-      .describe('Replace the post image. Omit to keep the current image; pass null to remove it.')
+      .describe('Omit to keep image or null to remove.')
       .optional(),
     sendNotification: z
       .boolean()
       .default(false)
       .optional()
       .describe(
-        'Re-notify group members about the edit. Defaults to false so corrections stay quiet.'
+        'Notify again (default false).'
       ),
   })
   .strict();
