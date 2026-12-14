@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>VRChat MCP</title>
+  <path fill="#121b30" d="M8 2h14a7 7 0 0 1 7 7v9a7 7 0 0 1-7 7h-7l-7.1 4.9A1.25 1.25 0 0 1 6 28.8v-4.1A7 7 0 0 1 1 18V9a7 7 0 0 1 7-7Z"/>
+  <path d="M7 13v2m4-5v8m4-11v14m4-10v6m4-5v4" stroke="#fbfaf5" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

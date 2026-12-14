@@ -102,8 +102,7 @@ await write(
   'index.html',
   render(await read('index.html')).replace('{{instructions}}', () => escaped)
 );
-await copyFile(new URL('../assets/logo.svg', root), new URL('logo.svg', out));
-for (const file of ['site.css', 'setup.js', 'portal.svg']) {
+for (const file of ['site.css', 'setup.js', 'logo.svg', 'portal.svg']) {
   await copyFile(new URL(file, root), new URL(file, out));
 }
 
