@@ -1,4 +1,5 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { topics } from './topics.mjs';
 
 const root = new URL('./', import.meta.url);
 const out = new URL('dist/', root);
@@ -88,6 +89,40 @@ function example(client, windows) {
   return JSON.stringify(client === 'claude-code' ? vrchat : { mcpServers: { vrchat } }, null, 2);
 }
 
+const catalog = await read('../docs/tools.md');
+const namedTools = [...catalog.matchAll(/^### (\w+)$/gm)]
+  .map(([, name]) => name)
+  .filter((name) => name !== 'vrchat_call');
+const operations = new Map(
+  [...catalog.matchAll(/^- `(\w+)` via `(\w+)` /gm)].map(([, id, tool]) => [id, tool])
+);
+const toolCount = namedTools.length + new Set(operations.values()).size;
+const escapeHtml = (value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+
+function actionList(actions) {
+  const items = actions.map(([action, ids]) => {
+    const groups = Map.groupBy(ids.split(' '), (id) => operations.get(id));
+    const names = [...groups].map(([tool, group]) => {
+      const via = tool ? `<code>${tool}</code> → ` : '';
+      return via + group.map((id) => `<code>${escapeHtml(id)}</code>`).join(', ');
+    });
+    return `<li>${escapeHtml(action)}<span class="names">${names.join('<br>')}</span></li>`;
+  });
+  return '<ul>' + items.join('\n') + '</ul>';
+}
+
+function topic({ title, read, write }) {
+  const changes = write ? '<h3>With changes enabled</h3>' + actionList(write) : '';
+  return `<details><summary>${escapeHtml(title)}</summary>
+    ${actionList(read)}${changes}</details>`;
+}
+
+// Keep each column independent so opening a topic doesn't move its neighbor.
+const middle = Math.ceil(topics.length / 2);
+const directory = [topics.slice(0, middle), topics.slice(middle)]
+  .map((column) => '<div>' + column.map(topic).join('\n') + '</div>')
+  .join('\n');
+
 const render = (text) =>
   text
     .replaceAll('{{package}}', pkg)
@@ -97,10 +132,13 @@ const render = (text) =>
 await mkdir(new URL('examples/', out), { recursive: true });
 const instructions = render(await read('agent.txt')).trim();
 await write('agent.txt', instructions + '\n');
-const escaped = instructions.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 await write(
   'index.html',
-  render(await read('index.html')).replace('{{instructions}}', () => escaped)
+  render(await read('index.html'))
+    .replace('{{topics}}', () => directory)
+    .replace('{{toolCount}}', String(toolCount))
+    .replace('{{operationCount}}', String(operations.size))
+    .replace('{{instructions}}', () => escapeHtml(instructions))
 );
 for (const file of ['site.css', 'setup.js', 'logo.svg', 'portal.svg']) {
   await copyFile(new URL(file, root), new URL(file, out));
@@ -149,7 +187,9 @@ index.push(
   '## Reference',
   '',
   '- [Setup and troubleshooting](https://github.com/BITRATE-Labs/vrchat-mcp#quick-start)',
-  '- [Available tools](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md)',
+  '- [What you can do](' + home + '#tools)',
+  '- [Tool guide](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md)',
+  '- [Tool schemas and operation IDs](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools.md)',
   '- [Privacy](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/privacy.md)',
   ''
 );

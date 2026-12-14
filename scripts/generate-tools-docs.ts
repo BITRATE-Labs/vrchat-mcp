@@ -25,6 +25,7 @@ import { registerCuratedInstanceTools } from '../src/tools/curated/instances.js'
 import { registerCuratedInviteTools } from '../src/tools/curated/invites.js';
 import { registerCuratedNotificationTools } from '../src/tools/curated/notifications.js';
 import { registerCuratedStatusTools } from '../src/tools/curated/status.js';
+import { registerCuratedStatusPageTools } from '../src/tools/curated/statusPage.js';
 import { registerCuratedUserTools } from '../src/tools/curated/users.js';
 import { registerCuratedUploadTools } from '../src/tools/curated/uploads.js';
 import { registerCuratedGalleryTools } from '../src/tools/curated/gallery.js';
@@ -198,6 +199,7 @@ async function main() {
   registerCuratedInviteTools(collector.createServer('curated'));
   registerCuratedNotificationTools(collector.createServer('curated'));
   registerCuratedStatusTools(collector.createServer('curated'));
+  registerCuratedStatusPageTools(collector.createServer('curated'));
   registerCuratedUserTools(collector.createServer('curated'));
   registerCuratedUploadTools(collector.createServer('curated'));
   registerCuratedGalleryTools(collector.createServer('curated'));

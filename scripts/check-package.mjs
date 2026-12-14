@@ -92,6 +92,11 @@ try {
     if (op.curatedToolName) assert(tools.includes(op.curatedToolName), op.curatedToolName);
   }
   const docs = await readFile(join(cwd, 'docs/tools.md'), 'utf8');
+  const named = [...docs.matchAll(/^### (\w+)$/gm)].map(([, name]) => name);
+  assert(named.includes('vrchat_call'));
+  const defaults = named.filter((name) => name !== 'vrchat_call');
+  defaults.push('vrchat_read', 'vrchat_write', 'vrchat_delete');
+  assert.deepEqual(defaults.sort(), [...tools].sort(), 'Document every default MCP tool');
   const documented = [...docs.matchAll(/^- `(\w+)` via `(\w+)` \(([A-Z]+) ([^)]+)\)/gm)].map(
     ([, id, tool, method, path]) => [id, tool, method, path]
   );

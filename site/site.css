@@ -1,14 +1,33 @@
 :root {
-  --ink: #121b30;
-  --muted: #49566b;
-  --link: #335e9c;
-  --rule: #d4dae0;
-  --paper: #fbfaf5;
+  color-scheme: dark;
+  --paper: #1c222b;
+  --ink: #f5f6f7;
+  --muted: #bec9d8;
+  --link: #a7ccff;
+  --rule: #3b4655;
+  --field: #151a21;
+  --button: #ffb27f;
+  --hover: #ffc39d;
+  --label: #161e2a;
+  --focus: #ffbf87;
   font:
     100%/1.55 system-ui,
     sans-serif;
   color: var(--ink);
   background: var(--paper);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --paper: #fbfaf5;
+  --ink: #121b30;
+  --muted: #49566b;
+  --link: #335e9c;
+  --rule: #d4dae0;
+  --field: #fff;
+  --button: #121b30;
+  --hover: #284c83;
+  --label: #fff;
+  --focus: #945625;
 }
 
 * {
@@ -24,6 +43,7 @@ footer,
 nav,
 .brand,
 .actions,
+.section-head,
 .dialog-head {
   display: flex;
   align-items: center;
@@ -35,7 +55,7 @@ header {
   border-bottom: 1px solid var(--rule);
 }
 nav {
-  gap: clamp(1.1rem, 3vw, 2rem);
+  gap: clamp(0.65rem, 2.6vw, 2rem);
 }
 a {
   color: var(--link);
@@ -58,8 +78,11 @@ summary:hover {
   gap: 0.75rem;
   letter-spacing: -0.03em;
 }
+:root:not([data-theme='light']) .brand img {
+  filter: grayscale(1) invert(1) brightness(1.07);
+}
 :focus-visible {
-  outline: 3px solid #945625;
+  outline: 3px solid var(--focus);
   outline-offset: 4px;
 }
 .intro {
@@ -107,15 +130,15 @@ p {
 button {
   font: inherit;
   font-weight: 620;
-  color: #fff;
-  background: var(--ink);
+  color: var(--label);
+  background: var(--button);
   border: 0;
   border-radius: 0.65rem;
   padding: 0.9rem 1.25rem;
   cursor: pointer;
 }
 button:hover {
-  background: #284c83;
+  background: var(--hover);
 }
 button:active {
   transform: translateY(1px);
@@ -130,7 +153,107 @@ button:active {
   font-size: 0.94rem;
   margin-top: 1rem;
 }
-.questions {
+#theme:not([hidden]) {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  margin-inline-end: -0.5rem;
+  color: inherit;
+  background: transparent;
+  border-radius: 50%;
+}
+#theme:hover {
+  background: var(--rule);
+}
+[data-theme='light'] .sun,
+:root:not([data-theme='light']) .moon {
+  display: none;
+}
+#tools {
+  border-top: 1px solid var(--rule);
+  padding-top: 2rem;
+}
+.section-head {
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+}
+main h2 {
+  font-size: clamp(1.6rem, 2.6vw, 2rem);
+  line-height: 1.25;
+}
+.section-head label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.5rem;
+  cursor: pointer;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+#show-names {
+  margin: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--link);
+  cursor: pointer;
+}
+#tools > p {
+  margin: 0.65rem 0 1.4rem;
+}
+.topics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 clamp(2rem, 5vw, 5rem);
+}
+.topics details {
+  border-top: 1px solid var(--rule);
+  border-bottom: 0;
+}
+.topics ul {
+  color: var(--muted);
+  padding-left: 1.25rem;
+  margin: 0 0 1.4rem;
+}
+.topics li + li {
+  margin-top: 0.55rem;
+}
+.topics li::marker {
+  color: var(--link);
+}
+.topics details[open] summary {
+  color: var(--link);
+}
+.topics h3 {
+  font-size: 0.95rem;
+  margin: 0 0 0.5rem;
+}
+.names {
+  display: none;
+  font-size: 0.88rem;
+  margin-top: 0.2rem;
+}
+#tools:has(#show-names:checked) .names {
+  display: block;
+}
+.names code {
+  color: var(--link);
+}
+.technical {
+  border-top: 1px solid var(--rule);
+}
+.technical summary {
+  color: var(--link);
+  font-size: 1rem;
+}
+strong {
+  color: var(--ink);
+}
+.questions h2 {
+  margin: 2.5rem 0 1.25rem;
+}
+.questions details:first-of-type {
   border-top: 1px solid var(--rule);
 }
 details {
@@ -168,6 +291,7 @@ details p:last-child {
   padding-bottom: 1.6rem;
 }
 code {
+  overflow-wrap: anywhere;
   color: var(--ink);
   font:
     0.95em ui-monospace,
@@ -189,7 +313,7 @@ dialog {
   border-radius: 1rem;
 }
 dialog::backdrop {
-  background: rgb(12 24 47 / 55%);
+  background: rgb(7 13 24 / 70%);
 }
 h2 {
   font-size: 1.4rem;
@@ -215,7 +339,7 @@ textarea {
   border-radius: 0.35rem;
   border: 1px solid #8796ac;
   color: var(--ink);
-  background: #fff;
+  background: var(--field);
   font: inherit;
   resize: vertical;
 }
@@ -236,7 +360,10 @@ dialog p {
     justify-self: center;
   }
 }
-@media (max-width: 36rem) {
+@media (max-width: 40rem) {
+  .topics {
+    grid-template-columns: 1fr;
+  }
   .brand span {
     display: none;
   }
@@ -246,6 +373,14 @@ dialog p {
   nav {
     font-size: 0.95rem;
   }
+  #tools {
+    padding-top: 1.5rem;
+  }
+  #tools > p {
+    margin: 0.35rem 0 1rem;
+  }
+}
+@media (max-width: 36rem) {
   .intro {
     padding: 2.5rem 0 1.5rem;
     gap: 1rem;

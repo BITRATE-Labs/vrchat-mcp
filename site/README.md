@@ -1,6 +1,10 @@
 # VRChat MCP website
 
-Run `node site/build.mjs` in the repository root and open `site/dist/index.html`. The build needs only Node.js. It reads the package version and Node.js requirement from [package.json](../package.json).
+Run `node site/build.mjs` in the repository root and open `site/dist/index.html`. The build needs only Node.js. It reads the package version and Node.js requirement from [package.json](../package.json). Dark mode is the default. The theme button saves your selection in this browser when local storage is available.
+
+## Browse capabilities
+
+The Tools link jumps to native accordion sections. [Topics](topics.mjs) pairs each action with its dedicated tools or API operation IDs. The build looks up the corresponding API tool in the [generated catalog](../docs/tools.md). Keep actions that need VRChat writes in the `write` list. Both the accordion and **Show tool names** work without JavaScript.
 
 ## Connect an agent
 
@@ -9,6 +13,10 @@ The landing page copies [the setup request](agent.txt). The agent reads `/llms.t
 ```mermaid
 flowchart LR
   Home[Landing page] --> Copy[Copy Agent Instructions]
+  Home --> Tools[What you can do]
+  Tools --> Topic[Open a topic]
+  Topic --> Names[Show tool names]
+  Tools --> Reference[How the MCP tools work]
   Home --> View[View instructions]
   View --> Copy
   Copy --> Paste[Paste into agent]
@@ -25,7 +33,7 @@ flowchart LR
 
 ## Check a preview
 
-1. Run `node --test site/build.test.mjs` after building. It checks the landing page, instructions, client links and both operating system variants.
+1. Run `node --test site/build.test.mjs` after building. It checks the landing page, coverage of the tool catalog, client links and both operating system variants.
 2. Test copying, viewing and pasting the instructions on mobile and desktop. If clipboard access is blocked, the page selects the text for manual copying. With JavaScript disabled, use the link to `agent.txt`.
 3. After publication, have an agent configure a client from the matching example and call `vrchat_system_time` without signing in. Confirm the UTC time in `data`.
 
