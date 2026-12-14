@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import { URL } from 'node:url';
 import { getConfig } from '../config/index.js';
 import { logger } from '../infra/logger.js';
+import { cacheManager } from '../services/cache.js';
 import { getCookieStore } from './cookieStore.js';
 
 const MAX_LOGIN_BODY_BYTES = 16 * 1024;
@@ -145,7 +146,10 @@ async function applyCookies(jar: CookieJar, url: string, headers: string[]): Pro
 // Keep the challenge separate from both the API client and durable storage.
 // Verification uses the original auth cookie, so we never retain a password.
 async function beginLogin(username: string, password: string): Promise<LoginAttempt> {
-  const basic = Buffer.from(`${username}:${password}`).toString('base64');
+  // VRChat requires separate URL encoding before joining the fields for Basic auth.
+  const basic = Buffer.from(
+    `${encodeURIComponent(username)}:${encodeURIComponent(password)}`
+  ).toString('base64');
   const response = await fetch(`${AUTH_ORIGIN}/api/1/auth/user`, {
     method: 'GET',
     headers: { authorization: `Basic ${basic}`, 'user-agent': loginUserAgent() },
@@ -216,14 +220,15 @@ class AuthManager {
   async init() {
     const loaded = await this.store.load();
     if (loaded) {
-      this.jar = loaded;
+      this.replaceSession(loaded);
       this.loggedIn = await hasAuthCookie(this.jar);
     }
     this.emitStatus();
   }
 
-  clearCookies() {
-    this.jar = new CookieJar();
+  private replaceSession(jar: CookieJar) {
+    this.jar = jar;
+    cacheManager.invalidateAll();
   }
 
   getCookieHeader(url: string): Promise<string> {
@@ -260,7 +265,7 @@ class AuthManager {
 
   private async resetLogin() {
     this.loggedIn = false;
-    this.clearCookies();
+    this.replaceSession(new CookieJar());
     this.pending = null;
     await this.store.clear();
     this.emitStatus();
@@ -275,7 +280,7 @@ class AuthManager {
   }
 
   private async completeLogin(jar: CookieJar) {
-    this.jar = jar;
+    this.replaceSession(jar);
     this.pending = null;
     this.loggedIn = true;
     await this.persist();
@@ -285,6 +290,8 @@ class AuthManager {
   /** Non-interactive login used by automatic re-login (see autoLogin.ts). */
   loginHeadless(username: string, password: string, totp: string): Promise<void> {
     return this.serializeLogin(async () => {
+      // A browser challenge can begin while this request waits in the queue.
+      if (this.pending) throw new AuthError('Finish browser verification before automatic login.');
       try {
         const { jar, factor } = await beginLogin(username, password);
         if (factor === 'emailOtp') throw new AuthError('Email verification required.', factor);

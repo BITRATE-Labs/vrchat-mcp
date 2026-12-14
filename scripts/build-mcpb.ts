@@ -292,6 +292,7 @@ async function stageBundle(pkg: PackageJson): Promise<string> {
     'README.md',
     'LICENSE',
     'docs/privacy.md',
+    'docs/usage.md',
     'assets/logo.svg',
     'skills/vrchat-mcp/SKILL.md',
     'src/generated/LICENSE.vrchatapi',
@@ -355,6 +356,7 @@ async function verifyBundle(root: string, version: string, checkTime: boolean): 
   deepStrictEqual(manifest.server, serverConfig);
   deepStrictEqual(manifest.compatibility.platforms, [process.platform]);
   await fs.access(path.join(root, 'src/generated/LICENSE.vrchatapi'));
+  await fs.access(path.join(root, 'docs/usage.md'));
   await fs.access(path.join(root, 'server/dist/src/generated/vrchat-openapi.json'));
 
   const bindings = checkNativeModules(root);

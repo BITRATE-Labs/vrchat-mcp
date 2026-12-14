@@ -7,8 +7,10 @@
 - Read group and event notices in `vrchat_notifications_v2`. The older inbox now filters types locally. Use `includeAiUsage` on world search or favorites for available AI labels and author notes.
 - Give full group rosters a stable default order, preserve explicit sorts and report duplicate or unusable rows (#129). Mark short pages truncated when the item cap discards results.
 - Route bio, links and icon edits to VRChat's public profile endpoint. Account settings still use the account endpoint. A mixed update can partially succeed.
-- Complete browser two-factor verification without replaying credentials. Keep a pending challenge out of saved sessions and identify the requested code in `vrchat_auth_status` (#83).
+- Encode special characters in login credentials. Complete browser two-factor verification without replaying credentials. Keep a pending challenge out of saved sessions and identify the requested code in `vrchat_auth_status` (#83).
 - Ship the reviewed community API 1.24.0 with the server. Account recovery, device authorization and credential operations are blocked. Some previously generated operations now have curated replacements. Check `vrchat_operations` for availability.
+- Clear cached results across login changes, including pending refreshes. Refresh notification pages after changes and group profiles after a nameplate image is removed.
+- Honor the active instance page size limit. Keep session headers out of returned metadata. Disable generic instance moderation until ownership can be verified.
 - Include a project contact in the default User-Agent. Update dependencies and correct the installed configuration path in the setup guide (#79).
 - Add optional [local usage counts](docs/usage.md). Counting is off by default. Reports stay on the machine.
 

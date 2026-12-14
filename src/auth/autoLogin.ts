@@ -163,6 +163,9 @@ function failureMessage(err: unknown, now: number): string {
 async function runAutoLogin(): Promise<AutoLoginResult> {
   const creds = readCredentials();
   if (!creds) return { ok: false };
+  if (authManager.getStatus().pendingTwoFactor) {
+    return { ok: false, message: 'Finish browser verification before automatic login.' };
+  }
   if (!creds.secret) {
     return {
       ok: false,

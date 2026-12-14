@@ -10679,7 +10679,6 @@ Generated output uses a compact envelope; exact API response content is under `d
 - `createProductListingDirect` via `vrchat_write` (POST /listing) - Write VRChat API: Create Product Listing.
 - `createProfileTheme` via `vrchat_write` (POST /profile/theme) - Write VRChat API: Create Profile Theme.
 - `createProp` via `vrchat_write` (POST /props) - Write VRChat API: Create Prop.
-- `createUserModeration` via `vrchat_write` (POST /user/{userId}/moderations) - Write VRChat API: Create User Moderation.
 - `declineGroupInvite` via `vrchat_write` (PUT /groups/{groupId}/invites) - Write VRChat API: Decline Invite from Group.
 - `deleteNotification` via `vrchat_write` (PUT /auth/user/notifications/{notificationId}/hide) - Write VRChat API: Delete Notification.
 - `enqueueImpostor` via `vrchat_write` (POST /avatars/{avatarId}/impostor/enqueue) - Write VRChat API: Enqueue Impostor generation.

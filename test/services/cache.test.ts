@@ -1,6 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { CacheManager, buildCacheKey } from '../../src/services/cache.js';
 
+function pendingValue() {
+  let resolve!: (value: string) => void;
+  const promise = new Promise<string>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 describe('cache', () => {
   it('reads cache enabled from env at startup', async () => {
     const prev = process.env.VRCHAT_MCP_CACHE_ENABLED;
@@ -120,5 +128,61 @@ describe('cache', () => {
     expect(updated).toBe(1);
     expect(cache.get('a')).toEqual({ count: 2 });
     expect(cache.get('b')).toEqual({ count: 5 });
+  });
+  it.each(['all', 'key', 'tag'])(
+    'keeps invalidated %s loads out of a replacement session',
+    async (scope) => {
+      const cache = new CacheManager();
+      const previous = pendingValue();
+      const current = pendingValue();
+      const before = cache.getOrSetStale(
+        'inbox',
+        60_000,
+        1_000,
+        ['notifications'],
+        () => previous.promise
+      );
+      if (scope === 'key') cache.invalidateByKey('inbox');
+      if (scope === 'all') cache.invalidateAll();
+      if (scope === 'tag') cache.invalidateByTag('notifications');
+      const second = vi.fn(() => current.promise);
+      const after = cache.getOrSet('inbox', 60_000, ['notifications'], second);
+      previous.resolve('first account');
+      expect((await before).value).toBe('first account');
+      expect(second).toHaveBeenCalledOnce();
+      expect(cache.get('inbox')).toBeUndefined();
+
+      const followUp = cache.getOrSet('inbox', 60_000, ['notifications'], second);
+      current.resolve('second account');
+      expect(await after).toBe('second account');
+      expect(await followUp).toBe('second account');
+      expect(second).toHaveBeenCalledOnce();
+      expect(cache.get('inbox')).toBe('second account');
+    }
+  );
+
+  it('does not restore a stale page when a background refresh finishes after logout', async () => {
+    const cache = new CacheManager();
+    const refresh = pendingValue();
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(0));
+      cache.set('page', 'old', 100, ['notifications']);
+      vi.setSystemTime(new Date(101));
+      const page = await cache.getOrSetStale(
+        'page',
+        100,
+        500,
+        ['notifications'],
+        () => refresh.promise
+      );
+      expect(page).toEqual({ value: 'old', stale: true });
+      cache.invalidateAll();
+      refresh.resolve('old refresh');
+      await vi.runAllTimersAsync();
+      expect(cache.get('page')).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

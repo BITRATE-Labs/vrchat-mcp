@@ -284,6 +284,63 @@ describe.sequential('auth login server', () => {
     expect(await authManager.getCookieValue('twoFactorAuth')).toBe('ok');
   });
 
+  it('encodes the two credential fields independently before Basic authentication', async () => {
+    const authManager = await getAuthManager();
+    const { url } = await authManager.startLoginServer();
+    const target = new URL(url);
+    target.pathname = '/submit';
+    globalThis.fetch = createMockFetch(
+      [{ status: 200, json: { id: 'usr_test' }, cookies: ['auth=test; Path=/'] }],
+      realFetch
+    );
+
+    const res = await realFetch(target, {
+      method: 'POST',
+      body: new URLSearchParams({ username: 'test+tag@example.org', password: 'p:a%+ s/é' }),
+    });
+
+    expect(await res.text()).toContain('Login successful');
+    const expected = Buffer.from('test%2Btag%40example.org:p%3Aa%25%2B%20s%2F%C3%A9').toString(
+      'base64'
+    );
+    expect(vi.mocked(globalThis.fetch).mock.calls[0][1]?.headers).toMatchObject({
+      authorization: 'Basic ' + expected,
+    });
+  });
+
+  it('clears cached pages when switching accounts, including the pending stage', async () => {
+    const { cacheManager } = await import('../../src/services/cache.js');
+    const authManager = await getAuthManager();
+    const { url } = await authManager.startLoginServer();
+    const target = new URL(url);
+    target.pathname = '/submit';
+    globalThis.fetch = createMockFetch(
+      [
+        { status: 200, json: { id: 'usr_A' }, cookies: ['auth=a; Path=/'] },
+        { status: 200, json: { requiresTwoFactorAuth: ['totp'] }, cookies: ['auth=b; Path=/'] },
+        { status: 200, json: { verified: true }, cookies: ['twoFactorAuth=ok; Path=/'] },
+      ],
+      realFetch
+    );
+    const submit = async (body: string) =>
+      (await realFetch(target, { method: 'POST', body })).text();
+    await submit('username=first&password=secret');
+    expect(authManager.getStatus()).toEqual({ loggedIn: true });
+    cacheManager.set('notifications:v2:limit=50', 'first user', 60_000, ['notifications']);
+    cacheManager.set('friends', 'first user', 60_000);
+    await submit('username=second&password=secret');
+    expect(authManager.getStatus()).toEqual({ loggedIn: false, pendingTwoFactor: 'totp' });
+    expect(cacheManager.get('notifications:v2:limit=50')).toBeUndefined();
+    expect(cacheManager.get('friends')).toBeUndefined();
+    cacheManager.set('notifications:recent', 'pending', 60_000, ['notifications']);
+    await submit('factorKind=totp&code=123456');
+    expect(authManager.getStatus()).toEqual({ loggedIn: true });
+    expect(cacheManager.get('notifications:recent')).toBeUndefined();
+    cacheManager.set('notifications:recent', 'second user', 60_000);
+    await authManager.logout();
+    expect(cacheManager.get('notifications:recent')).toBeUndefined();
+  });
+
   it('reports TOTP verification errors', async () => {
     const authManager = await getAuthManager();
     const { url } = await authManager.startLoginServer();

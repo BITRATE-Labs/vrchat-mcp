@@ -170,15 +170,24 @@ export async function updateProfile(input: ProfileUpdateInput): Promise<ProfileU
   const result: Record<string, unknown> = {};
   if (profile) {
     const { data } = await callWriteOperationParsed('updateProfile', { userId }, profile);
-    if (!data) throw new Error('No profile returned. Check the profile before retrying.');
+    if (!data || !Object.keys(data).length) {
+      throw new Error(
+        'VRChat accepted the profile update but did not confirm the fields. Check your profile before retrying.'
+      );
+    }
     Object.assign(result, data);
   }
   if (account) {
     try {
       const { data } = await callWriteOperationParsed('updateUser', { userId }, account);
       if (!data) throw new Error('No user returned. Check the account before retrying.');
-      // A CurrentUser can contain a stale copy of the public profile.
-      return { userId, user: { ...data, ...result, id: userId } };
+      // The account endpoint may echo an old profile. Leave requested fields
+      // unknown when the public endpoint did not confirm their new values.
+      const user: Record<string, unknown> = { ...data };
+      if (profile) {
+        for (const key of Object.keys(profile)) delete user[key];
+      }
+      return { userId, user: { ...user, ...result, id: userId } };
     } catch (err) {
       if (!profile) throw err;
       throw new Error(

@@ -61,6 +61,7 @@ const BLOCKED_OPERATION_REASONS = new Map<string, string>([
     (operationId) =>
       [operationId, 'account and credential operations are disabled. Use the local login flow or VRChat directly.'] as const
   ),
+  ['createUserModeration', 'instance moderation requires a verified owner and group allowlist check.'],
   ['purchaseProductListing', 'purchases must be completed directly in VRChat.'],
   ['submitContentAgreement', 'review and accept agreements directly in VRChat.'],
   ['deleteAllUserPersistenceData', 'clearing all saved world data is disabled.'],

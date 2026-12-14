@@ -12,7 +12,16 @@ VRChat MCP runs on your computer. Use your [MCP client](https://modelcontextprot
 
 ## Quick start
 
-Install [Node.js](https://nodejs.org/) **24.15.0 or newer**. Merge the example for your client into your existing settings. Restart the client. It runs `npx` automatically.
+If your agent can edit its MCP settings, copy this request into chat.
+
+```text
+Set up @basicbit/vrchat-mcp locally for my client and operating system.
+Use the read-only examples at https://github.com/BITRATE-Labs/vrchat-mcp#quick-start.
+Keep my other servers and settings. Tell me if I need to restart the client.
+Check vrchat_system_time without signing in and report the UTC timestamp.
+```
+
+**Manual setup** requires [Node.js](https://nodejs.org/) **24.15.0 or newer**. Merge the matching example below into your settings and restart the client. It runs `npx` automatically.
 
 **Try it without an account.** Ask the client to call `vrchat_system_time` with no arguments (`{}`). Look for VRChat's current UTC timestamp in the `data` field.
 
@@ -20,7 +29,8 @@ These settings block VRChat API writes, hide the generated write and delete tool
 
 **Windows** clients that cannot launch `npx` directly can use `"cmd"` as the command and `["/d", "/c", "npx", "-y", "@basicbit/vrchat-mcp"]` as the arguments. For OpenCode, put `"cmd"` first in that same array.
 
-### Claude Desktop and other clients using `mcpServers`
+<details>
+<summary>Claude Desktop and other clients using <code>mcpServers</code></summary>
 
 ```json
 {
@@ -38,6 +48,8 @@ These settings block VRChat API writes, hide the generated write and delete tool
   }
 }
 ```
+
+</details>
 
 <details>
 <summary>Codex</summary>

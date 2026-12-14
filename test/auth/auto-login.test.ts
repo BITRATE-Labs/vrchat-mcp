@@ -379,6 +379,35 @@ describe('headless auto-login', () => {
     expect(loginFetch).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps a pending browser challenge intact if a read gets a 401', async () => {
+    const { authManager, callOperation } = await newProcess(T0);
+    const { url } = await authManager.startLoginServer();
+    onTestFinished(() => authManager.logout());
+    const submit = (fields: Record<string, string>) =>
+      realFetch(url.replace('/?', '/submit?'), {
+        method: 'POST',
+        body: new URLSearchParams(fields),
+      }).then((res) => res.text());
+    loginFetch.mockImplementation(totpAccount());
+    await submit({ username: 'browser-account', password: PASSWORD });
+    expect(authManager.getStatus()).toEqual({ loggedIn: false, pendingTwoFactor: 'totp' });
+
+    vi.mocked(apiFetch).mockResolvedValueOnce(missingCredentials());
+    await expect(callOperation({ operationId: 'getFriends' })).rejects.toThrow(
+      'browser verification'
+    );
+    expect(apiFetch).toHaveBeenCalledOnce();
+    expect(loginFetch).toHaveBeenCalledOnce();
+    expect(existsSync(sidecar)).toBe(false);
+    await expect(authManager.loginHeadless(USERNAME, PASSWORD, CODE_AT_T0)).rejects.toThrow(
+      'browser verification'
+    );
+    expect(loginFetch).toHaveBeenCalledOnce();
+    expect(await submit({ factorKind: 'totp', code: CODE_AT_T0 })).toContain('Login successful');
+    expect(loginFetch).toHaveBeenCalledTimes(2);
+    expect(authManager.getStatus()).toEqual({ loggedIn: true });
+  });
+
   it('does not start a headless login while a browser login is in flight', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));

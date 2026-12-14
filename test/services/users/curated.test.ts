@@ -153,6 +153,24 @@ describe('users curated service', () => {
     expect(result.user).toMatchObject({ bio: 'Hello', pronouns: 'they', status: 'ask me' });
   });
 
+  it('does not reintroduce old links when a mixed update returns a sparse profile', async () => {
+    const current = { id: 'usr_self', status: 'ask me', bioLinks: ['https://example.org'] };
+    vi.mocked(callReadOperation).mockResolvedValueOnce({ data: current });
+    vi.mocked(callOperation)
+      .mockResolvedValueOnce({ data: { bio: 'Updated' } })
+      .mockResolvedValueOnce({ data: { ...current, pronouns: 'they' } });
+    const result = await updateProfile({ bio: 'Updated', bioLinks: [], pronouns: 'they' });
+    expect(result.user).toMatchObject({ bio: 'Updated', pronouns: 'they' });
+    expect(result.user).not.toHaveProperty('bioLinks');
+  });
+
+  it('stops after an unrecognized public profile response and warns against retrying', async () => {
+    vi.mocked(callReadOperation).mockResolvedValueOnce({ data: { id: 'usr_self', status: 'active' } });
+    vi.mocked(callOperation).mockResolvedValueOnce({ data: { bio: ['unexpected'] } });
+    await expect(updateProfile({ bio: 'Updated', pronouns: '' })).rejects.toThrow('before retrying');
+    expect(callOperation).toHaveBeenCalledOnce();
+  });
+
   it('checks the current status before either write in a mixed update', async () => {
     vi.mocked(callReadOperation).mockResolvedValueOnce({ data: { id: 'usr_self' } });
     await expect(updateProfile({ bio: 'Hello', pronouns: '' })).rejects.toThrow('current status');

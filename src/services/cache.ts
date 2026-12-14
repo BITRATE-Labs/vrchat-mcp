@@ -53,7 +53,7 @@ export function buildCacheKey(
 
 export class CacheManager {
   private entries = new Map<string, CacheEntry<CacheValue>>();
-  private inflight = new Map<string, Promise<CacheValue>>();
+  private inflight = new Map<string, { promise: Promise<CacheValue>; tags: string[] }>();
 
   get<T extends CacheValue>(key: string): T | undefined {
     const entry = this.entries.get(key);
@@ -83,30 +83,38 @@ export class CacheManager {
     this.entries.set(key, entry);
   }
 
+  // A discarded request may still settle. It must not populate a new session's
+  // cache or clear a newer request for the same key.
+  private load<T extends CacheValue>(
+    key: string,
+    ttlMs: number,
+    tags: string[],
+    loader: () => Promise<T>,
+  ): Promise<T> {
+    const active = this.inflight.get(key);
+    if (active) return active.promise as Promise<T>;
+
+    const promise = loader()
+      .then((value) => {
+        if (this.inflight.get(key)?.promise === promise) this.set(key, value, ttlMs, tags);
+        return value;
+      })
+      .finally(() => {
+        if (this.inflight.get(key)?.promise === promise) this.inflight.delete(key);
+      });
+    this.inflight.set(key, { promise, tags });
+    return promise;
+  }
+
   async getOrSet<T extends CacheValue>(
     key: string,
     ttlMs: number,
     tags: string[],
     loader: () => Promise<T>,
   ): Promise<T> {
-    if (!isCacheEnabled()) {
-      return loader();
-    }
+    if (!isCacheEnabled()) return loader();
     const cached = this.get<T>(key);
-    if (cached !== undefined) return cached;
-    const inflight = this.inflight.get(key);
-    if (inflight) return inflight as Promise<T>;
-
-    const promise = loader()
-      .then((value) => {
-        this.set(key, value, ttlMs, tags);
-        return value;
-      })
-      .finally(() => {
-        this.inflight.delete(key);
-      });
-    this.inflight.set(key, promise as Promise<CacheValue>);
-    return promise;
+    return cached !== undefined ? cached : this.load(key, ttlMs, tags, loader);
   }
 
   async getOrSetStale<T extends CacheValue>(
@@ -116,57 +124,26 @@ export class CacheManager {
     tags: string[],
     loader: () => Promise<T>,
   ): Promise<{ value: T; stale: boolean }> {
-    if (!isCacheEnabled()) {
-      return { value: await loader(), stale: false };
-    }
+    if (!isCacheEnabled()) return { value: await loader(), stale: false };
 
     const entry = this.entries.get(key);
     const now = Date.now();
     if (entry && now < entry.expiresAt) {
       return { value: entry.value as T, stale: false };
     }
-
-    if (entry) {
-      const staleAge = now - entry.expiresAt;
-      if (staleTtlMs > 0 && staleAge <= staleTtlMs) {
-        if (!this.inflight.has(key)) {
-          const promise = loader()
-            .then((value) => {
-              this.set(key, value, ttlMs, tags);
-              return value;
-            })
-            .catch((err: unknown) => {
-              logger.warn('Background cache refresh failed; retaining stale value.', {
-                key,
-                message: err instanceof Error ? err.message : 'Unknown error',
-              });
-              return entry.value as T;
-            })
-            .finally(() => {
-              this.inflight.delete(key);
-            });
-          this.inflight.set(key, promise as Promise<CacheValue>);
-        }
-        return { value: entry.value as T, stale: true };
+    if (entry && staleTtlMs > 0 && now - entry.expiresAt <= staleTtlMs) {
+      if (!this.inflight.has(key)) {
+        void this.load(key, ttlMs, tags, loader).catch((err: unknown) => {
+          logger.warn('Background cache refresh failed; retaining stale value.', {
+            key,
+            message: err instanceof Error ? err.message : 'Unknown error',
+          });
+        });
       }
-      this.entries.delete(key);
+      return { value: entry.value as T, stale: true };
     }
-
-    const inflight = this.inflight.get(key);
-    if (inflight) {
-      return { value: (await inflight) as T, stale: false };
-    }
-
-    const promise = loader()
-      .then((value) => {
-        this.set(key, value, ttlMs, tags);
-        return value;
-      })
-      .finally(() => {
-        this.inflight.delete(key);
-      });
-    this.inflight.set(key, promise as Promise<CacheValue>);
-    return { value: await promise, stale: false };
+    if (entry) this.entries.delete(key);
+    return { value: await this.load(key, ttlMs, tags, loader), stale: false };
   }
 
   updateByTag<T extends CacheValue>(
@@ -187,15 +164,20 @@ export class CacheManager {
   invalidateAll(): number {
     const count = this.entries.size;
     this.entries.clear();
+    this.inflight.clear();
     return count;
   }
 
   invalidateByKey(key: string): number {
+    this.inflight.delete(key);
     const existed = this.entries.delete(key);
     return existed ? 1 : 0;
   }
 
   invalidateByTag(tag: string): number {
+    for (const [key, request] of this.inflight) {
+      if (request.tags.includes(tag)) this.inflight.delete(key);
+    }
     let count = 0;
     for (const [key, entry] of this.entries.entries()) {
       if (entry.tags.includes(tag)) {

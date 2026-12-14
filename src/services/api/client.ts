@@ -95,7 +95,7 @@ const writeParsers = {
   inviteMyselfTo: (data: unknown) => parseNullable(SentNotificationSchema, data, 'inviteMyselfTo'),
   inviteUser: (data: unknown) => parseNullable(SentNotificationSchema, data, 'inviteUser'),
   updateAvatar: (data: unknown) => parseNullable(schemas.Avatar.partial(), data, 'updateAvatar'),
-  updateProfile: (data: unknown) => parseNullable(PublicProfileChanges, data, 'updateProfile'),
+  updateProfile: (data: unknown) => PublicProfileChanges.safeParse(data).data ?? null,
   updateUser: (data: unknown) => parseNullable(CurrentUserSchema, data, 'updateUser'),
   createGroupCalendarEvent: (data: unknown) =>
     parseNullable(CalendarEventSchema, data, 'createGroupCalendarEvent'),

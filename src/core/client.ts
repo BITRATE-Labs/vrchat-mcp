@@ -7,6 +7,7 @@ import { getConfig } from '../config/index.js';
 import { logger } from '../infra/logger.js';
 import { checkGroupAllowed } from '../services/groups/index.js';
 import { getBlockedOperationReason } from './operationPolicy.js';
+import { cacheManager } from '../services/cache.js';
 
 const config = getConfig();
 const DEFAULT_BASE_URL = config.api.baseUrl;
@@ -273,10 +274,19 @@ function parseResponseText(text: string): unknown {
   }
 }
 
+const privateHeaders = new Set([
+  'cookie',
+  'set-cookie',
+  'set-cookie2',
+  'authorization',
+  'proxy-authorization',
+]);
+
 function headersToRecord(headers: Headers): Record<string, string> {
   const headersRecord: Record<string, string> = {};
   headers.forEach((value, key) => {
-    headersRecord[key.toLowerCase()] = value;
+    const name = key.toLowerCase();
+    if (!privateHeaders.has(name)) headersRecord[name] = value;
   });
   return headersRecord;
 }
@@ -418,6 +428,21 @@ export async function uploadGalleryImageMultipart(
   });
 }
 
+// The raw and generated routers share this path. Only confirmed mutations
+// can invalidate a page, never a preview or a rejected raw response.
+function invalidateAfterWrite(op: OperationDef, params: Record<string, unknown>): void {
+  if (
+    op.path.startsWith('/notifications') ||
+    op.path.startsWith('/auth/user/notifications') ||
+    op.operationId === 'respondInvite'
+  ) {
+    cacheManager.invalidateByTag('notifications');
+  }
+  if (op.operationId === 'deleteGroupNameplateImage' && typeof params.groupId === 'string') {
+    cacheManager.invalidateByTag(`groups:${params.groupId}`);
+  }
+}
+
 export async function callOperation(input: CallInput): Promise<CallResult> {
   const { operationId, params = {}, body, options } = input;
   const index = await getSpecIndex();
@@ -431,10 +456,17 @@ export async function callOperation(input: CallInput): Promise<CallResult> {
     return { url, dryRun: true };
   }
 
-  return executeRequestWithHandling({
+  const result = await executeRequestWithHandling({
     operationId,
     url,
     buildInit: () => buildRequestInit(op, url, params, body),
     options,
   });
+  if (
+    op.method !== 'GET' &&
+    (result.status === undefined || (result.status >= 200 && result.status < 300))
+  ) {
+    invalidateAfterWrite(op, params);
+  }
+  return result;
 }

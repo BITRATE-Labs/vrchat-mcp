@@ -101,7 +101,12 @@ try {
     documented.sort(),
     available.map((op) => [op.operationId, op.generatedToolName, op.method, op.path]).sort()
   );
-  for (const operation of ['resetPassword', 'getRecoveryCodes', 'approveDeviceAuth']) {
+  for (const operation of [
+    'resetPassword',
+    'getRecoveryCodes',
+    'approveDeviceAuth',
+    'createUserModeration',
+  ]) {
     const op = catalog.operations.find((item) => item.operationId === operation);
     assert.equal(op?.generatedToolStatus, 'blocked_by_policy');
   }

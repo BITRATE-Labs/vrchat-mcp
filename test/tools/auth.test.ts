@@ -12,13 +12,8 @@ vi.mock('../../src/auth/index.js', () => ({
   },
 }));
 
-vi.mock('../../src/services/cache.js', () => ({
-  cacheManager: { invalidateAll: vi.fn() },
-}));
-
 import { registerAuthTools } from '../../src/tools/auth.js';
 import { authManager } from '../../src/auth/index.js';
-import { cacheManager } from '../../src/services/cache.js';
 
 describe('auth tools', () => {
   it('allows omitted arguments and rejects extra keys for auth status', async () => {
@@ -61,8 +56,7 @@ describe('auth tools', () => {
       token: 'tok',
     });
     vi.spyOn(authManager, 'getStatus').mockReturnValue({ loggedIn: false });
-    vi.spyOn(authManager, 'logout').mockResolvedValue(undefined);
-    const invalidateSpy = vi.spyOn(cacheManager, 'invalidateAll').mockReturnValue(0);
+    const logout = vi.spyOn(authManager, 'logout').mockResolvedValue(undefined);
 
     const begin = server.tools.find((tool) => tool.name === 'vrchat_auth_begin');
     const status = server.tools.find((tool) => tool.name === 'vrchat_auth_status');
@@ -76,7 +70,7 @@ describe('auth tools', () => {
     expect(statusResult).toMatchObject({ structuredContent: { loggedIn: false } });
 
     const logoutResult = await logoutTool!.handler({});
+    expect(logout).toHaveBeenCalledOnce();
     expect(logoutResult).toMatchObject({ structuredContent: { loggedIn: false } });
-    expect(invalidateSpy).toHaveBeenCalledTimes(1);
   });
 });
