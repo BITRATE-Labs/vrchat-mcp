@@ -21,16 +21,22 @@ interface GroupMemberPageValue {
   page: PageInfo;
 }
 
-interface GroupMemberSnapshotValue {
+interface GroupMemberListValue {
   members: GroupMemberSummary[];
   page: PageInfo;
   truncated: boolean;
 }
 
-export interface GroupMembersResult extends GroupMemberSnapshotValue {
-  view: 'page' | 'all';
-  stale: boolean;
+interface GroupMemberSnapshotValue extends GroupMemberListValue {
+  incomplete: boolean;
+  duplicateRows: number;
+  missingUserIdRows: number;
 }
+
+export type GroupMembersResult = { stale: boolean } & (
+  | ({ view: 'page' } & GroupMemberListValue)
+  | ({ view: 'all' } & GroupMemberSnapshotValue)
+);
 
 export const GROUP_MEMBER_PAGE_SIZE = 100;
 export const GROUP_MEMBER_SNAPSHOT_MAX_PAGES = 100;
@@ -59,7 +65,7 @@ function pageCacheKey(input: {
   return buildCacheKey('groups:members:page', input);
 }
 
-function snapshotCacheKey(input: { groupId: string; roleId?: string; sort?: string }): string {
+function snapshotCacheKey(input: { groupId: string; roleId?: string; sort: string }): string {
   return buildCacheKey('groups:members:snapshot', input);
 }
 
@@ -113,7 +119,8 @@ async function fetchGroupMemberPage(input: {
   };
 
   return {
-    members: dedupeMembers(members),
+    // Keep repeats in cached pages so snapshots count duplicates within and across pages.
+    members,
     rawItems: result.data.length,
     page,
   };
@@ -122,7 +129,7 @@ async function fetchGroupMemberPage(input: {
 async function getFreshSnapshotPage(input: {
   groupId: string;
   roleId?: string;
-  sort?: string;
+  sort: string;
   offset: number;
   maxElapsedMs: number;
 }): Promise<{ value: GroupMemberPageValue; fetched: boolean }> {
@@ -148,7 +155,7 @@ async function getFreshSnapshotPage(input: {
 async function loadGroupMemberSnapshot(input: {
   groupId: string;
   roleId?: string;
-  sort?: string;
+  sort: string;
 }): Promise<GroupMemberSnapshotValue> {
   const startedAt = Date.now();
   const members: GroupMemberSummary[] = [];
@@ -186,10 +193,15 @@ async function loadGroupMemberSnapshot(input: {
   }
 
   const deduped = dedupeMembers(members);
+  const duplicateRows = members.length - deduped.length;
+  const missingUserIdRows = rawItems - members.length;
   const truncated =
     pages >= GROUP_MEMBER_SNAPSHOT_MAX_PAGES && lastBatchSize >= GROUP_MEMBER_PAGE_SIZE;
   return {
     members: deduped,
+    incomplete: truncated || duplicateRows > 0 || missingUserIdRows > 0,
+    duplicateRows,
+    missingUserIdRows,
     page: {
       pages,
       items: deduped.length,
@@ -221,7 +233,7 @@ async function listGroupMemberPage(
 
   return {
     view: 'page',
-    members: value.members,
+    members: dedupeMembers(value.members),
     page: value.page,
     truncated: value.page.truncated,
     stale,
@@ -233,7 +245,8 @@ async function listAllGroupMembers(
   input: GroupMembersInput
 ): Promise<GroupMembersResult> {
   const roleId = typeof input.roleId === 'string' ? input.roleId : undefined;
-  const sort = typeof input.sort === 'string' ? input.sort : undefined;
+  const requestedSort = input.sort?.trim();
+  const sort = requestedSort?.length ? requestedSort : 'joinedAt:asc';
   const key = snapshotCacheKey({ groupId, roleId, sort });
   const { value, stale } = await cacheManager.getOrSetStale(
     key,

@@ -48,7 +48,7 @@ export function registerCuratedGroupTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.groups.search'),
     {
-      description: 'Search groups by name or shortCode (read-only).',
+      description: 'Search groups by name or shortCode.',
       inputSchema: GroupSearchInputSchema,
       outputSchema: GroupSearchOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -83,7 +83,7 @@ export function registerCuratedGroupTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.group.profile'),
     {
-      description: 'Get a group profile by groupId or shortCode (read-only).',
+      description: 'Get a group profile by groupId or shortCode.',
       inputSchema: GroupProfileInputSchema,
       outputSchema: GroupProfileOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -129,7 +129,7 @@ export function registerCuratedGroupTools(server: McpServer): void {
     toolName('vrchat.group.members'),
     {
       description:
-        'List one page of compact group members by default. Use view=all only when a complete, cached snapshot is required (read-only, capped at 10,000).',
+        'Page members or use view=all. Check incomplete and confirm absence with getGroupMember.',
       inputSchema: GroupMembersInputSchema,
       outputSchema: GroupMembersOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -148,15 +148,12 @@ export function registerCuratedGroupTools(server: McpServer): void {
           });
         }
 
-        const result = await listGroupMembers(resolved.groupId, args ?? {});
+        const { members, ...metadata } = await listGroupMembers(resolved.groupId, args ?? {});
         const payload = {
           groupId: resolved.groupId,
-          view: result.view,
-          returnedMembers: result.members.length,
-          truncated: result.truncated,
-          stale: result.stale,
-          page: result.page,
-          members: result.members,
+          returnedMembers: members.length,
+          ...metadata,
+          members,
         };
         return {
           content: textContent(JSON.stringify(payload, null, 2)),
@@ -172,7 +169,7 @@ export function registerCuratedGroupTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.group.roles'),
     {
-      description: 'List group roles or role templates with compact fields (read-only).',
+      description: 'List group roles or role templates with compact fields.',
       inputSchema: GroupRolesInputSchema,
       outputSchema: GroupRolesOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -266,7 +263,7 @@ export function registerCuratedGroupTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.group.events.list'),
     {
-      description: 'List group calendar events (read-only).',
+      description: 'List group calendar events.',
       inputSchema: GroupEventsListInputSchema,
       outputSchema: GroupEventsListOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -317,7 +314,7 @@ export function registerCuratedGroupTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.group.event.get'),
     {
-      description: 'Get a single group calendar event (read-only).',
+      description: 'Get a single group calendar event.',
       inputSchema: GroupEventGetInputSchema,
       outputSchema: GroupEventGetOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -362,7 +359,7 @@ export function registerCuratedGroupTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.group.event.next'),
     {
-      description: 'Get the next upcoming calendar event for a group (read-only).',
+      description: 'Get the next upcoming calendar event for a group.',
       inputSchema: GroupEventNextInputSchema,
       outputSchema: GroupEventNextOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -406,7 +403,7 @@ export function registerCuratedGroupTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.group.events.upcoming'),
     {
-      description: 'List upcoming group events in a time window (read-only).',
+      description: 'List upcoming group events in a time window.',
       inputSchema: GroupEventsUpcomingInputSchema,
       outputSchema: GroupEventsUpcomingOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -459,7 +456,7 @@ export function registerCuratedGroupTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.group.instances.overview'),
     {
-      description: 'Summarize active group instances (read-only).',
+      description: 'Summarize active group instances.',
       inputSchema: GroupInstancesOverviewInputSchema,
       outputSchema: GroupInstancesOverviewOutputSchema,
       annotations: readOnlyToolAnnotations,

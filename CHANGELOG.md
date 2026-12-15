@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.18
+
+- Search for discoverable instances with `vrchat_instances_discover`. Look up categories and vibes with `vrchat_instance_options`. Supply a description, languages, category and vibes when creating an instance. Preview group instance announcements with `vrchat_instance_announce`.
+- Accept empty instances with no dominant language. If VRChat accepts an instance create or event link but returns incomplete details, check the result before trying again.
+- Read group and event notices in `vrchat_notifications_v2`. The older inbox now filters types locally. Use `includeAiUsage` on world search or favorites for available AI labels and author notes.
+- Give full group rosters a stable default order, preserve explicit sorts and report duplicate or unusable rows (#129). Mark short pages truncated when the item cap discards results.
+- Route bio, links and icon edits to VRChat's public profile endpoint. Account settings still use the account endpoint. A mixed update can partially succeed.
+- Encode special characters in login credentials. Complete browser two-factor verification without replaying credentials. Keep a pending challenge out of saved sessions and identify the requested code in `vrchat_auth_status` (#83).
+- Ship the reviewed community API 1.24.0 with the server. Account recovery, device authorization and credential operations are blocked. Some previously generated operations now have curated replacements. Check `vrchat_operations` for availability.
+- Clear cached results across login changes, including pending refreshes. Refresh notification pages after changes and group profiles after a nameplate image is removed.
+- Honor the active instance page size limit. Keep session headers out of returned metadata. Disable generic instance moderation until ownership can be verified.
+- Include a project contact in the default User-Agent. Update dependencies and correct the installed configuration path in the setup guide (#79).
+- Add optional [local usage counts](docs/usage.md). Counting is off by default. Reports stay on the machine.
+
 ## 0.1.17 - 2026-11-18
 
 - Generated write and delete tools reject unknown arguments and option keys. Put the preview flag under `options.dryRun`.
@@ -8,7 +22,7 @@
 ## 0.1.16 - 2026-11-03
 
 - Move the repository to the `BITRATE-Labs` GitHub organization. Old `github.com/BASIC-BIT/vrchat-mcp` links redirect. The npm package name `@basicbit/vrchat-mcp` is unchanged.
-- Publish to the official MCP Registry as `io.github.BITRATE-Labs/vrchat-mcp`. The registry ties a server name to its GitHub owner, so the old `io.github.BASIC-BIT/vrchat-mcp` entry is deprecated with a pointer to the new name. Update any registry-based configuration to the new name.
+- Publish to the official MCP Registry as `io.github.BITRATE-Labs/vrchat-mcp`. The registry ties a server name to its GitHub owner, so the old `io.github.BASIC-BIT/vrchat-mcp` entry can still show an older release. Update any registry-based configuration to the new name.
 - Advertise the `resources.subscribe` capability so clients with strict capability checks accept resource subscriptions (#120).
 
 ## 0.1.15 - 2026-09-11

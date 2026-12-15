@@ -55,6 +55,7 @@ describe('callOperation behavior', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     if (prevSpec === undefined) {
       delete process.env.VRCHAT_MCP_SPEC_URL;
     } else {
@@ -70,6 +71,7 @@ describe('callOperation behavior', () => {
   it('returns raw response and stores cookies', async () => {
     process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
     const headers = new Headers({ 'content-type': 'application/json' });
+    headers.set('set-cookie', 'auth=synthetic; Path=/');
     (headers as Headers & { getSetCookie?: () => string[] }).getSetCookie = () => [
       'auth=token; Domain=vrchat.cloud; Path=/',
     ];
@@ -89,11 +91,66 @@ describe('callOperation behavior', () => {
 
     expect(result.status).toBe(200);
     expect(result.data).toEqual({ hello: 1 });
+    expect(result.headers?.['content-type']).toBe('application/json');
+    expect(result.headers).not.toHaveProperty('set-cookie');
     expect(setCookiesFromResponseSpy).toHaveBeenCalled();
     const init = vi.mocked(undiciFetch).mock.calls[0]?.[1];
     if (init?.headers instanceof Headers) {
       expect(init.headers.get('cookie')).toBe('auth=token');
     }
+  });
+
+  it('refreshes the V2 inbox after a real mutation, never a preview or rejected raw call', async () => {
+    process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
+    process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
+    const callOperation = await loadCallOperation();
+    const { listNotificationsV2 } = await import('../../src/services/notifications/curated.js');
+    const notice = { id: 'n1', type: 'group.invite' };
+    const respond = (data: unknown, status = 200) => {
+      vi.mocked(undiciFetch).mockResolvedValueOnce({
+        ok: status === 200,
+        status,
+        headers: new Headers(),
+        text: () => Promise.resolve(JSON.stringify(data)),
+      } as Response);
+    };
+    const read = () => listNotificationsV2({ unreadOnly: true });
+    respond([{ ...notice, seen: false }]);
+    expect((await read()).totalNotifications).toBe(1);
+    const op = { operationId: 'acknowledgeNotificationV2', params: { notificationId: 'n1' } };
+    await callOperation({ ...op, options: { dryRun: true } });
+    respond({}, 403);
+    await callOperation({ ...op, options: { rawResponse: true } });
+    expect((await read()).totalNotifications).toBe(1);
+    expect(undiciFetch).toHaveBeenCalledTimes(2);
+    respond({});
+    await callOperation(op);
+    respond([{ ...notice, seen: true }]);
+    expect((await read()).totalNotifications).toBe(0);
+    expect(undiciFetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('invalidates only the affected group profile after a nameplate deletion', async () => {
+    process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
+    process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
+    const callOperation = await loadCallOperation();
+    const { cacheManager } = await import('../../src/services/cache.js');
+    cacheManager.set('first', 'old image', 60_000, ['groups:grp_1']);
+    cacheManager.set('second', 'unrelated', 60_000, ['groups:grp_2']);
+    vi.mocked(undiciFetch).mockResolvedValueOnce({
+      ok: true, status: 200, headers: new Headers(), text: () => Promise.resolve('{}'),
+    } as Response);
+    await callOperation({ operationId: 'deleteGroupNameplateImage', params: { groupId: 'grp_1' }, options: { rawResponse: true } });
+    expect(cacheManager.get('first')).toBeUndefined();
+    expect(cacheManager.get('second')).toBe('unrelated');
+  });
+
+  it('disables instance moderation without an ownership check', async () => {
+    process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
+    process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
+    const callOperation = await loadCallOperation();
+    await expect(callOperation({ operationId: 'createUserModeration', params: { userId: 'usr_test' }, body: { type: 'kick', worldId: 'wrld_test', instanceId: '123' } })).rejects.toThrow('disabled');
+    expect(undiciFetch).not.toHaveBeenCalled();
   });
 
   it('throws when response is not ok', async () => {
@@ -246,7 +303,8 @@ describe('callOperation behavior', () => {
     expect((captured as { retryable?: unknown }).retryable).toBe(false);
   });
 
-  it('uses the observed live instance-update route when the community spec lacks it', async () => {
+  it('uses the bundled instance-update route without a spec download', async () => {
+    process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
     process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
     const headers = new Headers();
     vi.mocked(undiciFetch).mockResolvedValueOnce({
@@ -269,6 +327,45 @@ describe('callOperation behavior', () => {
     expect(init?.method).toBe('PUT');
     expect(init?.body).toBe(JSON.stringify({ calendarEntryId: 'cal_1' }));
   });
+
+  it('uses the project contact and repeats each multi-valued audit filter', async () => {
+    vi.stubEnv('VRCHAT_MCP_USER_AGENT', undefined);
+    vi.stubEnv('VRCHAT_MCP_CONFIG_FILE', undefined);
+    process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
+    vi.mocked(undiciFetch).mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      text: () => Promise.resolve('{}'),
+    } as Response);
+    const callOperation = await loadCallOperation();
+    const filters = {
+      actorIds: ['usr_1', 'usr_2'],
+      targetIds: ['usr_3', 'usr_4'],
+      eventTypes: ['group.member.join', 'group.member.leave'],
+    };
+    await callOperation({ operationId: 'getGroupAuditLogs', params: { groupId: 'grp_1', ...filters } });
+    const [url, init] = vi.mocked(undiciFetch).mock.calls[0];
+    expect(undiciFetch).toHaveBeenCalledTimes(1);
+    if (typeof url !== 'string') throw new Error('Expected a string URL.');
+    const { searchParams } = new URL(url);
+    for (const [key, values] of Object.entries(filters)) {
+      expect(searchParams.getAll(key)).toEqual(values);
+    }
+    expect((init?.headers as Headers).get('user-agent')).toMatch(
+      /^VRChatMCP\/\d+\.\d+\.\d+ https:\/\/github\.com\/BITRATE-Labs\/vrchat-mcp\/issues$/
+    );
+  });
+
+  it.each(['getRecoveryCodes', 'verifyAuthToken', 'getDeviceAuthInfo', 'approveDeviceAuth', 'resetPassword', 'deleteUser'])(
+    'blocks %s before touching the account even when writes are enabled', async (operationId) => {
+      process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
+      process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
+      const callOperation = await loadCallOperation();
+      await expect(callOperation({ operationId })).rejects.toThrow('disabled');
+      expect(undiciFetch).not.toHaveBeenCalled();
+    },
+  );
 
   it('throws on unknown operationId', async () => {
     process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';

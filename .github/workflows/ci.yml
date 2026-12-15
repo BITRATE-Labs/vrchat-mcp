@@ -25,7 +25,18 @@ jobs:
         with:
           go-version: '1.25.x'
       - run: npm ci
+      - name: Verify pinned API and generated files
+        run: |
+          npm run spec:check
+          npm run generate:schemas
+          npm run generate:test-schemas
+          npm run generate:tools-docs
+          git diff --exit-code -- src/generated test/generated docs/tools.md
       - run: npm run check
+      - name: Validate package layout and offline tool discovery
+        run: npm run test:package
+      - name: Build website and check client examples
+        run: node site/build.mjs && node --test site/build.test.mjs
       - name: Tool metadata budget
         run: npm run metrics:tool-budget
 

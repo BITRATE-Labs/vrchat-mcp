@@ -11,7 +11,14 @@ const rootDir = dirname(fileURLToPath(import.meta.url));
 
 export default [
   {
-    ignores: ['dist/**', 'coverage/**', 'node_modules/**'],
+    ignores: [
+      'dist/**',
+      'coverage/**',
+      'node_modules/**',
+      '.tmp-*/**',
+      'site/dist/**',
+      'mcpb/build/**',
+    ],
   },
   {
     languageOptions: {

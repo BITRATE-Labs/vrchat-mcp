@@ -12,10 +12,10 @@ import { decodeBase32Secret, generateTotp } from './totp.js';
 const ATTEMPT_COOLDOWN_MS = 10 * 60_000;
 const FAILURE_BACKOFF_MS = 60 * 60_000;
 const LOCK_STALE_MS = 30_000;
-// Only these performLogin messages are echoed; anything else is reported generically so an
+// Only these login messages are echoed; anything else is reported generically so an
 // unexpected error can never carry a credential into a tool result or log line.
 const SAFE_FAILURE_REASON =
-  /^(Login failed: \d{3}|TOTP verify failed: \d{3}|2FA required \([\w, ]+\)\.|fetch failed)$/;
+  /^(Login failed: \d{3}|TOTP verify failed: \d{3}|VRChat did not verify the code\.|fetch failed)$/;
 
 type Outcome = 'pending' | 'success' | 'failure';
 
@@ -163,6 +163,9 @@ function failureMessage(err: unknown, now: number): string {
 async function runAutoLogin(): Promise<AutoLoginResult> {
   const creds = readCredentials();
   if (!creds) return { ok: false };
+  if (authManager.getStatus().pendingTwoFactor) {
+    return { ok: false, message: 'Finish browser verification before automatic login.' };
+  }
   if (!creds.secret) {
     return {
       ok: false,

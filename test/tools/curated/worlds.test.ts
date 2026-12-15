@@ -112,6 +112,25 @@ describe('curated world tools', () => {
     expect(result).toMatchObject({ isError: true });
   });
 
+  it('projects only AI labels and supplied disclosure text without fetching world details', async () => {
+    vi.mocked(callReadOperationParsed).mockResolvedValueOnce({
+      data: [
+        { id: 'wrld_ai', name: 'One', tags: ['ai_assets', 'author_tag_ai', 'ai_code'], aiDisclosure: 'Textures' },
+        { id: 'wrld_unknown', name: 'Two', tags: ['author_tag_ai'] },
+      ],
+    });
+    const server = new FakeServer();
+    registerCuratedWorldTools(server as unknown as McpServer);
+    const tool = server.tools.find((entry) => entry.name === 'vrchat_worlds_search');
+    const response = await tool!.handler({ query: 'disclosure', includeAiUsage: true });
+    const { worlds } = response.structuredContent as { worlds: Record<string, unknown>[] };
+    expect(worlds[0]).toMatchObject({ aiLabels: ['ai_assets', 'ai_code'], aiDisclosure: 'Textures' });
+    expect(worlds[0]).not.toHaveProperty('tags');
+    expect(worlds[1].aiLabels).toBeUndefined();
+    expect(worlds[1].aiDisclosure).toBeUndefined();
+    expect(callReadOperationParsed).toHaveBeenCalledTimes(1);
+  });
+
   it('lists favorited worlds with compact summaries', async () => {
     vi.mocked(callReadOperationParsed).mockResolvedValueOnce({
       data: [

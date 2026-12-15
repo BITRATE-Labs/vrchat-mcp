@@ -23,7 +23,7 @@ vi.mock('../../../src/core/readTools.js', () => ({
 }));
 
 import { registerCuratedGroupTools } from '../../../src/tools/curated/groups.js';
-import { GroupRolesManageToolSchema } from '../../../src/models/groups.js';
+import { GroupMembersOutputSchema, GroupRolesManageToolSchema } from '../../../src/models/groups.js';
 import {
   checkGroupAllowed,
   getGroupEvent,
@@ -255,6 +255,35 @@ describe('curated group tools', () => {
         members: [{ userId: 'usr_1' }, { userId: 'usr_2' }],
       },
     });
+  });
+
+  it('returns snapshot diagnostics alongside the unique member count', async () => {
+    vi.mocked(resolveGroupId).mockResolvedValue({ ok: true, groupId: 'grp_1', resolvedBy: 'id' });
+    vi.mocked(listGroupMembers).mockResolvedValue({
+      view: 'all',
+      members: [{ userId: 'usr_1' }],
+      page: { pages: 1, items: 1, pageSize: 100, offsetStart: 0, truncated: false },
+      truncated: false,
+      stale: false,
+      incomplete: true,
+      duplicateRows: 2,
+      missingUserIdRows: 1,
+    });
+    const server = new FakeServer();
+    registerCuratedGroupTools(server as unknown as McpServer);
+    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_members');
+    const result = (await tool!.handler({ groupId: 'grp_1', view: 'all' })) as {
+      structuredContent: unknown;
+      content: { text: string }[];
+    };
+    expect(GroupMembersOutputSchema.parse(result.structuredContent)).toMatchObject({
+      returnedMembers: 1,
+      incomplete: true,
+      duplicateRows: 2,
+      missingUserIdRows: 1,
+      truncated: false,
+    });
+    expect(JSON.parse(result.content[0]!.text)).toEqual(result.structuredContent);
   });
 
   it('lists group roles and role templates', async () => {

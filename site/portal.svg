@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 410" fill="none">
+  <title>Two friends watching the last ferry through a portal</title>
+  <defs>
+    <clipPath id="world"><circle cx="265" cy="197" r="163"/></clipPath>
+    <!-- Lines turn slate where they cross the rim onto the page. -->
+    <radialGradient id="ink" gradientUnits="userSpaceOnUse" cx="265" cy="197" r="174">
+      <stop offset=".98" stop-color="#121b30"/>
+      <stop offset="1" stop-color="#6883a8"/>
+    </radialGradient>
+    <pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".85" fill="#121b30"/>
+    </pattern>
+  </defs>
+  <circle cx="265" cy="197" r="174" fill="#151f37"/>
+  <circle cx="265" cy="197" r="166" stroke="#fbfaf5" stroke-width="3"/>
+  <g clip-path="url(#world)">
+    <path fill="#ffad76" d="M90 24h350v225H90z"/>
+    <path fill="#ffc787" d="M90 152H440v54H90z"/>
+    <circle cx="309" cy="166" r="49" fill="#fff3cf"/>
+    <g fill="#fff3cf">
+      <path d="M96 130h49c4-7 10-10 18-9a20 20 0 0 1 32-12c8-14 27-16 36-3 9-2 16 1 19 9h21l6 3h-54l-8 6h-39l-6 6h31l10 4H96Z"/>
+      <path d="M341 95h29c4-4 10-5 15-3 7-13 26-13 33 0h15v10h-54l-6-4h-32Z"/>
+      <path d="M237 139h40v2h-40zM312 112h40v2h-40z"/>
+    </g>
+    <g stroke="#17223b" stroke-width="2.2" stroke-linecap="round">
+      <path d="M274 87q6-1 11 5 2-7 11-10M300 71q4 0 8 3 2-4 7-5"/>
+    </g>
+    <path fill="#ce7270" d="M85 147l73 26 34-3 57 17 13-1 20 5 28-1 12-4 16 2 47-20 59-3v59H85Z"/>
+    <path fill="#58699b" d="M85 157l70 26 24-2 6 4 26-2 23 10 29 4 3 4h41l12-3 11 1 14-5 17 1 44-18 42 1v41H85Z"/>
+    <path fill="#172b50" d="M90 160l30 14 19 20 15 2 13 9 44 3 6 4H90Zm242 50 15-4 7-6 15-3 25-12 13 3 7-5 28-9v38H328Z"/>
+    <path fill="#172b50" d="M370 198l3-25h8l3 25Zm1-24v-4h12v4zm2-4v-8l4-4 4 4v8z"/>
+    <path fill="#fff5cf" d="M375 164h4v5h-4zm-1 11h4v6h-5Z"/>
+    <path d="M90 211h350v160H90z" fill="#638fbd"/>
+    <path d="M90 211h350v160H90z" fill="url(#dots)" opacity=".34"/>
+    <path fill="#2b517f" d="m85 215 118-1-69 8 33 4-24 4 101 4-127 12 44 19-40 9 70 10-14 54H85zm365-2-111 1 56 3-34 3 10 2 62 4-62 6 30 2-10 7-65 5 33 4-5 5-41 5 66 3-44 9-64 27 148 11Z"/>
+    <path stroke="#ffcb88" stroke-width="2.6" d="M275 212h66m-52 6h38m-43 4h15m11 1h21m-36 4h32m-29 6h24m-17 4h24m-41 2h12m-5 7h19m-11 7h16"/>
+    <path d="M233 217h23m-63 8h18m35 1h20m-63 16h29m78 22h31m12-34h25m-115 8h7m-5 12h19m43-9h6m17 15h39m-75 14h13" stroke="#c1d7da" stroke-width="2"/>
+    <g transform="translate(362 226)">
+      <path d="M-18 0h32l-6 5h-24zm4-1v-4H6v4zm4-5v-4h10v4Z" fill="#15223b"/>
+      <path d="M-33 5h17M-19 8h26M-11-3h2m3 0h2m3 0h2" stroke="#fff3cf" stroke-width="1.5"/>
+    </g>
+    <path fill="#121b30" d="M71 308h380v67H71z"/>
+    <path d="M97 323h322v45H97z" fill="#334873"/>
+    <path d="M117 326h280v44H117z" fill="url(#dots)"/>
+    <path stroke="#121b30" stroke-width="3" d="M178 318v45m63-45v52m63-52v52m65-52v38"/>
+  </g>
+  <!-- Utility pole and the two cables crossing the portal. -->
+  <g stroke="url(#ink)" stroke-linecap="round">
+    <path d="M69 87v217" stroke-width="8"/>
+    <path d="M43 108h54m-50 18h44m-41-17 18 16 21-16M51 101v6m38-6v6M56 119v7m27-7v7" stroke-width="4"/>
+    <path d="M17 84q14 10 34 16 87 25 189-70M28 115q13 4 28 4 137 25 238-87" stroke-width="2.5"/>
+    <path d="M57 143h13m-13 27h13m-20 0 19 21" stroke-width="3"/>
+  </g>
+  <rect x="44" y="139" width="17" height="35" rx="3" fill="url(#ink)"/>
+  <path d="M48 144v19" stroke="#c1d7da" stroke-width="3"/>
+
+  <!-- Rail and sea wall. -->
+  <g stroke="url(#ink)" stroke-linecap="round">
+    <path stroke-width="5" d="M31 258h142m-58 0v46m158-46h206m-32 0v46m-69-46v46"/>
+    <path stroke-width="2" d="M33 287h122m136 0h194"/>
+  </g>
+  <path d="M57 302h397l14 8H43Z" fill="#ffad76"/>
+  <g stroke="url(#ink)" stroke-linecap="round">
+    <path d="M41 311h428" stroke-width="5"/>
+    <path d="M64 317h366m11 0h14m-423-6h-8m456 0h11" stroke-width="2"/>
+  </g>
+
+  <!-- A cat in a knotted bandanna. -->
+  <path d="M149 214q-5-14-1-30 11 4 23 17 9-2 19 0 10-10 23-14 3 16-1 27 9 24-10 36 8 11 8 26 6 17-2 31h-61q-7-8-2-25 0-19 12-32-19-14-8-36Z" fill="#121b30"/>
+  <path d="M154 207q-2-8-1-14l11 10zm39-1 14-11-1 13Z" fill="#617eb0"/>
+  <path d="M202 250q-21 7-45-2l-4 6q17 11 51 4Z" fill="#ff8956"/>
+  <path d="M158 252q-17-12-38-2l12 3-6 6 28-4-16 14q13 2 20-17Z" fill="#ff8956" stroke="#121b30" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M150 288q1-16 13-24l-3 10-6 9 1 4Z" fill="#374e77"/>
+  <path d="M165 295q-8 9-23 9c-30 0-7 46-32 46-9 0-14-7-11-14" stroke="url(#ink)" stroke-width="10" stroke-linecap="round"/>
+  <path d="M122 318q0-8 6-13" stroke="#fbfaf5" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- A little robot sitting on the wall. -->
+  <g stroke="#121b30" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M231 250q17-12 47-4 12 4 17 25l10 27-3 8h-86l-4-8 9-31q2-10 10-17Z" fill="#fa8153"/>
+    <path d="m231 270-6 24 4 12h-12l-4-8zm52 0 12 26-1 9h-6l1-11Z" stroke="none" fill="#cb5b4a"/>
+    <path d="m231 270-5 25 3 10m54-35 8 25-3 10m-59-53q23 26 50-2l-3-9-38 2Z" stroke-width="3"/>
+    <path d="M249 278v5m5-9v13m5-16v19m5-15v10m5-7v5" stroke-width="2.8"/>
+    <g transform="translate(258 218) rotate(-5)">
+      <path d="m-2-28-5-24"/>
+      <circle cx="-7" cy="-52" r="5" fill="#fa8153" stroke-width="3"/>
+      <rect x="-34" y="-28" width="69" height="60" rx="8" fill="#fff2d2"/>
+      <path d="M16-28h11q8 0 8 8v44q0 8-8 8H16Z" fill="#91abc3"/>
+      <path d="M23-6V9m6-15V9m-54 8h14m-14 5h14" stroke-width="3"/>
+      <path d="M-23-17h26m-26 5H3" stroke="#d7ae83" stroke-width="2"/>
+    </g>
+  </g>
+
+  <!-- Drinks. -->
+  <g stroke="#121b30" stroke-width="2.8" stroke-linejoin="round">
+    <path d="M319 283h13l-1 21h-11Zm18 3h13l-1 18h-11Z" fill="#fff1cc"/>
+    <path d="m326 281-2-7-5-3m24 14 2-9 6-2m-34 9h17m1 3h17"/>
+  </g>
+  <path d="M321 289h9v8h-9z" fill="#ff8956"/>
+  <path d="M339 291h9v7h-9z" fill="#638fbd"/>
+</svg>

@@ -40,6 +40,16 @@ describe('operation policy', () => {
     expect(getCuratedOnlyReason('updateInstance')).toContain('vrchat_instance_link_event');
   });
 
+  it.each([
+    ['createInstanceAnnouncement', 'vrchat_instance_announce'],
+    ['updateProfile', 'vrchat_profile_update'],
+    ['updateUser', 'vrchat_profile_update'],
+    ['logout', 'vrchat_auth_logout'],
+  ])('requires the curated tool for %s', (operation, tool) => {
+    expect(getCuratedOnlyReason(operation)).toContain(tool);
+    expect(getCuratedWriteToolName(operation)).toBe(tool);
+  });
+
   it('keeps image uploads behind the validated curated tool', () => {
     expect(getCuratedWriteToolName('uploadImage')).toBe('vrchat_gallery_image_upload');
     expect(getCuratedOnlyReason('uploadImage')).toContain('vrchat_gallery_image_upload');

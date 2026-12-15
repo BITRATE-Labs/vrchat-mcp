@@ -43,7 +43,7 @@ export const AvatarUpdateInputSchema = z
     avatar: z
       .string()
       .min(1)
-      .describe('Avatar to edit: an avtr_ ID, or the exact name of one of your own avatars.'),
+      .describe('Your avatar ID or exact name.'),
     name: z.string().min(1).optional().describe('New name for the avatar.'),
     description: z.string().optional().describe('New description. Pass "" to clear it.'),
     // The spec's ReleaseStatus includes 'all', which is a search-filter sentinel rather than a
@@ -52,7 +52,7 @@ export const AvatarUpdateInputSchema = z
       .enum(['public', 'private', 'hidden'])
       .optional()
       .describe(
-        'Publication state. Risky in both directions — see the tool description before changing it.'
+        'Confirm before changing visibility.'
       ),
     // Merge semantics, never a blind replace: `updateAvatar` overwrites the whole tags array, so
     // a raw set would silently drop author tags the caller never intended to touch.
@@ -60,22 +60,22 @@ export const AvatarUpdateInputSchema = z
       .array(z.enum(AVATAR_CONTENT_TAGS))
       .min(1)
       .optional()
-      .describe('Content tags to add. Merged into the existing tags; nothing else is removed.'),
+      .describe('Add these content tags.'),
     removeTags: z
       .array(z.enum(AVATAR_CONTENT_TAGS))
       .min(1)
       .optional()
-      .describe('Content tags to remove. Other tags, including author tags, are left alone.'),
+      .describe('Remove these content tags.'),
     // Strips every `content_*` tag, including ones newer than AVATAR_CONTENT_TAGS, so clearing
     // still works when VRChat adds a tag this build doesn't know about.
     clearContentTags: z
       .boolean()
       .optional()
-      .describe('Remove every content_* tag, including any this build does not know about.'),
+      .describe('Remove all content_* tags.'),
     dryRun: z
       .boolean()
       .optional()
-      .describe('Compute and return the exact change without writing it.'),
+      .describe('Preview without writing.'),
   })
   .superRefine((input, ctx) => {
     const hasEdit =

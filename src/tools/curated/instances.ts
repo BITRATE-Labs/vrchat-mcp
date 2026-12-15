@@ -1,49 +1,80 @@
 import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
+  InstanceAnnouncementOutputSchema,
+  InstanceAnnouncementSchema,
   InstanceCreateOutputSchema,
   InstanceCreateSchema,
+  InstanceDiscoveryOutputSchema,
+  InstanceDiscoverySchema,
   InstanceLinkEventOutputSchema,
   InstanceLinkEventSchema,
+  InstanceOptionsOutputSchema,
+  InstanceOptionsSchema,
 } from '../../models/instances.js';
 import {
+  announceToInstance,
   createInstance,
+  discoverInstances,
+  getInstanceOptions,
   linkInstanceToCalendarEvent,
   prepareInstanceCreate,
 } from '../../services/instances/index.js';
-import { writeToolAnnotations } from '../../utils/toolAnnotations.js';
+import { readOnlyToolAnnotations, writeToolAnnotations } from '../../utils/toolAnnotations.js';
 import { toolName } from '../../utils/toolNames.js';
 import { textContent, toolError } from '../../utils/toolResponses.js';
 
+async function instanceResult(run: () => Promise<Record<string, unknown>>) {
+  try {
+    const payload = await run();
+    return { content: textContent(JSON.stringify(payload, null, 2)), structuredContent: payload };
+  } catch (err) {
+    return toolError(err instanceof Error ? err.message : 'Unknown error');
+  }
+}
+
 export function registerCuratedInstanceTools(server: McpServer): void {
+  server.registerTool(
+    toolName('vrchat.instance.options'),
+    {
+      description:
+        'List category and vibe IDs for instances.',
+      inputSchema: InstanceOptionsSchema,
+      outputSchema: InstanceOptionsOutputSchema,
+      annotations: readOnlyToolAnnotations,
+    },
+    (args) =>
+      instanceResult(() => {
+        InstanceOptionsSchema.parse(args);
+        return getInstanceOptions();
+      })
+  );
+
+  server.registerTool(
+    toolName('vrchat.instances.discover'),
+    {
+      description:
+        'Find discoverable instances. Order can change.',
+      inputSchema: InstanceDiscoverySchema,
+      outputSchema: InstanceDiscoveryOutputSchema,
+      annotations: readOnlyToolAnnotations,
+    },
+    (args) => instanceResult(() => discoverInstances(InstanceDiscoverySchema.parse(args)))
+  );
+
   server.registerTool(
     toolName('vrchat.instance.create'),
     {
-      description: 'Create a new instance.',
+      description: 'Create an instance. Use vrchat_instance_options for category and vibe IDs.',
       inputSchema: InstanceCreateSchema,
       outputSchema: InstanceCreateOutputSchema,
       annotations: writeToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = InstanceCreateSchema.parse(args);
-        const prepared = prepareInstanceCreate(input);
-        if (!prepared.ok) {
-          return toolError(prepared.reason);
-        }
-        const instance = await createInstance(prepared.request);
-        const payload = {
-          status: 'created',
-          instance: instance ?? null,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    (args) =>
+      instanceResult(() => {
+        const prepared = prepareInstanceCreate(InstanceCreateSchema.parse(args));
+        if (!prepared.ok) throw new Error(prepared.reason);
+        return createInstance(prepared.request);
+      })
   );
 
   server.registerTool(
@@ -54,26 +85,28 @@ export function registerCuratedInstanceTools(server: McpServer): void {
       outputSchema: InstanceLinkEventOutputSchema,
       annotations: writeToolAnnotations,
     },
-    async (args) => {
-      try {
+    (args) =>
+      instanceResult(async () => {
         const input = InstanceLinkEventSchema.parse(args);
         const result = await linkInstanceToCalendarEvent(input);
-        const payload = {
-          status: result.status,
+        return {
+          ...result,
           groupId: input.groupId,
           calendarId: input.calendarId,
-          eventTitle: result.eventTitle,
           location: `${input.worldId}:${input.instanceId}`,
-          instanceName: result.instanceName,
         };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+      })
+  );
+
+  server.registerTool(
+    toolName('vrchat.instance.announce'),
+    {
+      description:
+        'Preview a group instance notice. Set send=true while there to post.',
+      inputSchema: InstanceAnnouncementSchema,
+      outputSchema: InstanceAnnouncementOutputSchema,
+      annotations: writeToolAnnotations,
+    },
+    (args) => instanceResult(() => announceToInstance(InstanceAnnouncementSchema.parse(args)))
   );
 }

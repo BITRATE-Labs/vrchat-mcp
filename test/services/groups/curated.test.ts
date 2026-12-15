@@ -26,6 +26,10 @@ function expectPage(value: Record<string, unknown>) {
   return expect.objectContaining(value) as Record<string, unknown>;
 }
 
+function memberRows(start: number, count: number) {
+  return Array.from({ length: count }, (_, index) => ({ userId: `usr_${start + index}` }));
+}
+
 describe('groups curated service', () => {
   beforeEach(() => {
     cacheManager.invalidateAll();
@@ -155,14 +159,85 @@ describe('groups curated service', () => {
       expect(callReadOperation).toHaveBeenNthCalledWith(
         2,
         'getGroupMembers',
-        { groupId: 'grp_1', roleId: undefined, sort: undefined, offset: 100 },
+        { groupId: 'grp_1', roleId: undefined, sort: 'joinedAt:asc', offset: 100 },
         expect.objectContaining({ page: expectPage({ size: 100, maxPages: 1, maxItems: 100 }) }),
       );
-      expect(result).toMatchObject({ view: 'all', truncated: false, stale: false });
+      expect(result).toMatchObject({
+        view: 'all',
+        truncated: false,
+        incomplete: false,
+        duplicateRows: 0,
+        missingUserIdRows: 0,
+        stale: false,
+      });
       expect(result.members).toHaveLength(101);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('flags an overlapping 150-row snapshot with only 130 unique members', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(callReadOperation)
+        .mockResolvedValueOnce({ data: memberRows(1, 100) })
+        .mockResolvedValueOnce({ data: memberRows(81, 50) });
+
+      const pending = listGroupMembers('grp_1', { view: 'all' });
+      await vi.advanceTimersByTimeAsync(GROUP_MEMBER_INTER_PAGE_DELAY_MS);
+      const result = await pending;
+
+      expect(result.members).toEqual(memberRows(1, 130));
+      expect(result).toMatchObject({
+        incomplete: true,
+        duplicateRows: 20,
+        missingUserIdRows: 0,
+        truncated: false,
+        page: { pages: 2, items: 130, truncated: false },
+      });
+      expect(await listGroupMembers('grp_1', { view: 'all', sort: 'joinedAt:asc' })).toEqual(result);
+      expect(callReadOperation).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts missing user IDs separately from repeated IDs on a cached page', async () => {
+    vi.mocked(callReadOperation).mockResolvedValueOnce({
+      data: [{ userId: 'usr_1' }, {}, { user: { id: 'usr_1' } }],
+    });
+
+    const page = await listGroupMembers('grp_1', { sort: 'joinedAt:asc' });
+    expect(page.members).toHaveLength(1);
+    expect(page).not.toHaveProperty('incomplete');
+    const snapshot = await listGroupMembers('grp_1', { view: 'all' });
+    expect(callReadOperation).toHaveBeenCalledTimes(1);
+    expect(snapshot).toMatchObject({
+      members: [{ userId: 'usr_1' }],
+      incomplete: true,
+      duplicateRows: 1,
+      missingUserIdRows: 1,
+      truncated: false,
+    });
+  });
+
+  it('keeps unsorted pages, default snapshots and explicit member sorts separate', async () => {
+    vi.mocked(callReadOperation)
+      .mockResolvedValueOnce({ data: memberRows(1, 1) })
+      .mockResolvedValueOnce({ data: memberRows(2, 1) })
+      .mockResolvedValueOnce({ data: memberRows(3, 1) });
+    const page = await listGroupMembers('grp_1', {});
+    const snapshot = await listGroupMembers('grp_1', { view: 'all' });
+    const descending = await listGroupMembers('grp_1', { view: 'all', sort: 'joinedAt:desc' });
+
+    expect(vi.mocked(callReadOperation).mock.calls.map(([, args]) => args?.sort)).toEqual([
+      undefined,
+      'joinedAt:asc',
+      'joinedAt:desc',
+    ]);
+    expect(page.members).toEqual(memberRows(1, 1));
+    expect(snapshot.members).toEqual(memberRows(2, 1));
+    expect(descending.members).toEqual(memberRows(3, 1));
   });
 
   it('retries a rate-limited group member page and caches the completed snapshot', async () => {
@@ -188,11 +263,9 @@ describe('groups curated service', () => {
   it('caps an all-members snapshot at 10,000 raw members', async () => {
     vi.useFakeTimers();
     try {
-      const fullPage = Array.from({ length: 100 }, (_, index) => ({ userId: `usr_${index}` }));
-      vi.mocked(callReadOperation).mockResolvedValue({
-        data: fullPage,
-        page: { pages: 1, items: 100, pageSize: 100, offsetStart: 0, truncated: true },
-      });
+      for (let page = 0; page < GROUP_MEMBER_SNAPSHOT_MAX_PAGES; page++) {
+        vi.mocked(callReadOperation).mockResolvedValueOnce({ data: memberRows(page * 100, 100) });
+      }
 
       const pending = listGroupMembers('grp_1', { view: 'all' });
       await vi.runAllTimersAsync();
@@ -202,6 +275,9 @@ describe('groups curated service', () => {
       expect(result).toMatchObject({
         view: 'all',
         truncated: true,
+        incomplete: true,
+        duplicateRows: 0,
+        missingUserIdRows: 0,
         page: { pages: 100, pageSize: 100, truncated: true },
       });
     } finally {

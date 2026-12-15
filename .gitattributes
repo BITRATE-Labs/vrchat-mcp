@@ -8,3 +8,9 @@
 *.md text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+site/*.html text eol=lf
+site/*.css text eol=lf
+site/*.svg text eol=lf
+site/agent.txt text eol=lf
+src/generated/vrchat-openapi.json linguist-generated=true
+src/generated/vrchat-schemas.ts linguist-generated=true

@@ -1,17 +1,24 @@
-# MCPB Packaging
+# Build a desktop bundle
 
-This folder contains packaging support for a local MCPB bundle.
-
-Build the bundle with:
+From the repository root, use Node.js 24.15 or newer and run
 
 ```bash
+npm ci
 npm run mcpb:build
 ```
 
-The output is written to `mcpb/vrchat-mcp-<version>-<platform>-<arch>.mcpb`.
+The output is `mcpb/vrchat-mcp-<version>-<platform>-<arch>.mcpb`. Build on the operating system and CPU architecture of the target machine. The bundle includes compiled JavaScript, a reviewed copy of the community OpenAPI specification, and production dependencies, including native code for `better-sqlite3` and `keytar`.
 
-The bundle includes compiled JavaScript and production `node_modules`. Because dependencies such as `better-sqlite3` and `keytar` include native code, each MCPB artifact is platform-specific. Build and smoke-test one artifact per target OS/architecture before publishing it.
+The builder starts the staged server over stdio with in-memory cookies, checks the version and signed-out status, and reads the tool list for the manifest. Local server settings and credentials stay out of that check. It opens an in-memory SQLite database and loads the keychain module without reading credentials. The archive includes only the native binaries loaded on the build machine.
 
-The manifest lists the default runtime tools, including the compact generated OpenAPI routers (`vrchat_read`, `vrchat_write`, and `vrchat_delete`). Agent Skill guidance is bundled under `skills/vrchat-mcp/SKILL.md`; it is intentionally short and covers only VRChat MCP sharp edges that tool schemas do not fully communicate.
+To check your own build with the [official MCPB CLI](https://github.com/anthropics/mcpb), replace the filename and extract into a fresh directory outside the checkout. This keeps the server from finding missing dependencies in the repository's `node_modules`.
 
-Do not submit an MCPB bundle to Smithery or another directory until the generated artifact has been locally installed and smoke-tested.
+```bash
+npx --yes @anthropic-ai/mcpb@2.1.2 unpack "path/to/bundle.mcpb" ../vrchat-mcp-check
+npx --yes @anthropic-ai/mcpb@2.1.2 validate ../vrchat-mcp-check/manifest.json
+node scripts/build-mcpb.ts --verify ../vrchat-mcp-check
+```
+
+The last command loads the extracted native modules and starts the extracted server. It checks the tool list against the manifest and scans files for paths to your home directory, checkout, and extraction directory. Add `--time` to make a signed-out VRChat time request with writes disabled.
+
+Before distributing a bundle, install it in the target desktop client. In a fresh session, check that `vrchat_auth_status` reports `loggedIn: false`, then call `vrchat_system_time` to test a public API read. Verify sign-in in the local browser separately. The build check does not exercise a desktop client or a VRChat account.

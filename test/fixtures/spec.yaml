@@ -119,8 +119,9 @@ components:
         username:
           type: string
       required: [id, displayName]
-    UpdateUserRequest:
+    UpdateProfileRequest:
       type: object
+      additionalProperties: false
       properties:
         bio:
           type: string
@@ -128,9 +129,13 @@ components:
           type: array
           items:
             type: string
-        pronouns:
-          type: string
         userIcon:
+          type: string
+    UpdateUserRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        pronouns:
           type: string
         isBoopingEnabled:
           type: boolean
@@ -370,6 +375,24 @@ paths:
   /auth/user:
     get:
       operationId: getCurrentUser
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+  /profile/{userId}:
+    put:
+      operationId: updateProfile
+      parameters:
+        - $ref: '#/components/parameters/UserIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
       responses:
         '200':
           description: ok

@@ -12,5 +12,8 @@ Use tool schemas and descriptions for normal tool selection. This skill only cov
 - Prefer overview or search tools before detail tools. Use IDs returned by tools for follow-up calls; do not infer IDs from names or URLs.
 - If direct friend lookup by name fails, use the explicit friend search tool before concluding the friend is unavailable.
 - For write tools, keep the target and side effect visible to the user. If a tool returns `confirm_required`, rerun only with the returned `confirmId` and unchanged arguments.
+- For instances, use `vrchat_instance_options` to resolve categories and vibes before discovery. Preview announcements and confirm the group, instance and text before setting `send: true`. A write marked `accepted` needs a readback before retrying.
+- Treat a missing group member as unconfirmed. Check `incomplete` on snapshots and look up the member directly before acting.
+- Read group and event notices with `vrchat_notifications_v2`. The limit applies before filtering. Keep notice IDs separate from group and calendar IDs.
 - If results look stale, invalidate the relevant cache once and retry before treating the result as unavailable.
 - VRCX tools read local VRCX history rather than live VRChat API state.

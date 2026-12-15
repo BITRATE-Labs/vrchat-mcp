@@ -83,7 +83,7 @@ describe('instances curated service', () => {
         ok: false,
         reason: `canRequestInvite cannot be true when type="${type}". Use type="private", or omit canRequestInvite or set it to false.`,
       });
-    },
+    }
   );
 
   it('keeps canRequestInvite=true for private instances', () => {
@@ -121,7 +121,7 @@ describe('instances curated service', () => {
       if (result.ok) {
         expect(result.request.canRequestInvite).toBe(canRequestInvite);
       }
-    },
+    }
   );
 
   it('accepts ownerId as group id and includes group options', () => {
@@ -134,6 +134,11 @@ describe('instances curated service', () => {
       groupAccessType: 'members',
       roleIds: ['role_a'],
       displayName: 'Launch Party',
+      description: 'Doors open at 7',
+      categoryId: 'icat_1',
+      vibeIds: ['ivib_1', 'ivib_2'],
+      minimumAvatarPerformance: 'Medium',
+      languages: ['en', 'pt-BR'],
       inviteOnly: true,
       canRequestInvite: false,
       queueEnabled: true,
@@ -156,6 +161,11 @@ describe('instances curated service', () => {
         groupAccessType: 'members',
         roleIds: ['role_a'],
         displayName: 'Launch Party',
+        description: 'Doors open at 7',
+        categoryId: 'icat_1',
+        vibeIds: ['ivib_1', 'ivib_2'],
+        minimumAvatarPerformance: 'Medium',
+        languages: ['en', 'pt-BR'],
         inviteOnly: true,
         canRequestInvite: false,
         queueEnabled: true,
@@ -198,20 +208,57 @@ describe('instances curated service', () => {
   });
 
   it('creates instance via API', async () => {
-    vi.mocked(callOperation).mockResolvedValueOnce({ data: { id: 'inst_1' } });
+    vi.mocked(callOperation).mockResolvedValueOnce({
+      data: { id: 'inst_1', dominantLanguage: null, users: [{}], nonce: 'private', world: {} },
+    });
     const result = await createInstance({ worldId: 'wrld_1', type: 'private', region: 'us' });
     expect(callOperation).toHaveBeenCalledWith({
       operationId: 'createInstance',
-      params: undefined,
       body: { worldId: 'wrld_1', type: 'private', region: 'us' },
     });
-    expect(result).toMatchObject({ id: 'inst_1' });
+    expect(result).toEqual({ status: 'created', instance: { id: 'inst_1' } });
+    expect(invalidateByTagMock).toHaveBeenCalledWith('instances:wrld_1');
   });
 
-  it('returns null when createInstance has no data', async () => {
-    vi.mocked(callOperation).mockResolvedValueOnce({ data: null });
-    const result = await createInstance({ worldId: 'wrld_1', type: 'private', region: 'us' });
-    expect(result).toBeNull();
+  it.each([null, 'not JSON', {}, { failure: 'unknown' }])(
+    'warns against repeating an accepted creation without an ID (%j)',
+    async (data) => {
+      vi.mocked(callOperation).mockResolvedValueOnce({ data });
+      const result = await createInstance({ worldId: 'wrld_1', type: 'private', region: 'us' });
+      expect(result).toMatchObject({
+        status: 'accepted',
+        instance: null,
+      });
+      expect(result.warning).toContain('Do not retry automatically');
+      expect(callOperation).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('keeps the instance location if a summary field changed type after creation', async () => {
+    vi.mocked(callOperation).mockResolvedValueOnce({
+      data: { location: 'wrld_1:123', capacity: 'unknown', users: [{}] },
+    });
+    const result = await createInstance({
+      worldId: 'wrld_1',
+      type: 'group',
+      ownerId: 'grp_1',
+      region: 'us',
+    });
+    expect(result).toMatchObject({
+      status: 'accepted',
+      instance: { location: 'wrld_1:123' },
+    });
+    expect(result.warning).toContain('Do not retry automatically');
+    expect(callOperation).toHaveBeenCalledTimes(1);
+    expect(invalidateByTagMock).toHaveBeenCalledWith('groups:grp_1');
+  });
+
+  it('propagates failed HTTP writes instead of reporting success', async () => {
+    vi.mocked(callOperation).mockRejectedValueOnce(new Error('VRChat API returned 403'));
+    await expect(
+      createInstance({ worldId: 'wrld_1', type: 'private', region: 'us' })
+    ).rejects.toThrow('403');
+    expect(callOperation).toHaveBeenCalledTimes(1);
   });
 
   it('links an allowlisted group instance to an event owned by the same group', async () => {
@@ -259,6 +306,34 @@ describe('instances curated service', () => {
       instanceName: 'VIBE Doors Open',
     });
   });
+
+  it.each([null, 'invalid body', { calendarEntryId: 'cal_other' }])(
+    'warns when the link response does not confirm the intended event (%j)',
+    async (data) => {
+      vi.mocked(checkGroupAllowed).mockReturnValue({ ok: true });
+      vi.mocked(callOperation)
+        .mockResolvedValueOnce({ data: { ownerId: 'grp_1' } })
+        .mockResolvedValueOnce({ data: { ownerId: 'grp_1', type: 'group' } })
+        .mockResolvedValueOnce({ data });
+      const result = await linkInstanceToCalendarEvent({
+        groupId: 'grp_1',
+        calendarId: 'cal_1',
+        worldId: 'wrld_1',
+        instanceId: '123',
+      });
+      expect(result).toMatchObject({
+        status: 'accepted',
+        eventTitle: 'cal_1',
+        instanceName: '123',
+      });
+      expect(result).toHaveProperty(
+        'warning',
+        expect.stringContaining('Do not retry automatically')
+      );
+      expect(callOperation).toHaveBeenCalledTimes(3);
+      expect(invalidateByTagMock).toHaveBeenCalledWith('groups:grp_1');
+    }
+  );
 
   it('rejects event linking before reads when the group is not allowlisted', async () => {
     vi.mocked(checkGroupAllowed).mockReturnValue({ ok: false, reason: 'blocked' });
@@ -405,7 +480,7 @@ describe('instances curated service', () => {
         markWriteStarted();
         await writeReleased;
         linkedCalendarId = (body as { calendarEntryId: string }).calendarEntryId;
-        return { data: null } as never;
+        return { data: { calendarEntryId: linkedCalendarId } } as never;
       }
       throw new Error(`Unexpected operation ${operationId}`);
     });

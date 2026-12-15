@@ -64,8 +64,7 @@ const GroupPostSchema = schemas.GroupPost as ZodSchema<MockTypes.MockGroupPost>;
 const GroupInstanceSchema = schemas.GroupInstance as ZodSchema<MockTypes.MockGroupInstance>;
 const CalendarEventSchema = schemas.CalendarEvent as ZodSchema<MockTypes.MockCalendarEvent>;
 
-const DEFAULT_SPEC_URL = new URL('../../specs/vrchat-openapi.yaml', import.meta.url);
-const FALLBACK_SPEC_URL = new URL('../fixtures/spec.yaml', import.meta.url);
+const DEFAULT_SPEC_URL = new URL('../fixtures/spec.yaml', import.meta.url);
 const UNSAFE_QUERY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 type ResponseCarrier = ServerResponse & {
@@ -81,18 +80,7 @@ async function loadSpec(specPath?: string | URL): Promise<unknown> {
         ? pathToFileURL(specPath)
         : specPath;
 
-  let text: string;
-  try {
-    text = await readFile(target, 'utf8');
-  } catch (err) {
-    if (specPath === undefined && (err as { code?: string }).code === 'ENOENT') {
-      text = await readFile(FALLBACK_SPEC_URL, 'utf8');
-    } else {
-      throw err;
-    }
-  }
-
-  return YAML.parse(text);
+  return YAML.parse(await readFile(target, 'utf8'));
 }
 
 function collectOperationIds(spec: unknown): Set<string> {
@@ -477,6 +465,30 @@ export async function createMockServer(
     api.registerSecurityHandler('twoFactorAuthCookie', () => true);
   }
 
+  const updateSelf = (c: unknown, _req: unknown, res: unknown) => {
+    const context = toContext(c);
+    const userId = getParamValue(context.request.params, 'userId');
+    const body = context.request.body as Record<string, unknown> | undefined;
+    if (!userId) {
+      sendError(toResponse(res), 400, 'Missing userId');
+      return;
+    }
+    if (!body || typeof body !== 'object') {
+      sendError(toResponse(res), 400, 'Missing body');
+      return;
+    }
+    if (data.currentUser.id !== userId) {
+      sendError(toResponse(res), 403, 'Forbidden');
+      return;
+    }
+    Object.assign(data.currentUser, body);
+    const userIndex = data.users.findIndex((entry) => entry.id === userId);
+    if (userIndex >= 0) {
+      Object.assign(data.users[userIndex], body);
+    }
+    sendJson(toResponse(res), 200, data.currentUser);
+  };
+
   const handlers = {
     getConfig: (_c, _req, res) => {
       sendJson(toResponse(res), 200, data.config);
@@ -507,29 +519,8 @@ export async function createMockServer(
       }
       sendJson(toResponse(res), 200, user);
     },
-    updateUser: (c, _req, res) => {
-      const context = toContext(c);
-      const userId = getParamValue(context.request.params, 'userId');
-      const body = context.request.body as Record<string, unknown> | undefined;
-      if (!userId) {
-        sendError(toResponse(res), 400, 'Missing userId');
-        return;
-      }
-      if (!body || typeof body !== 'object') {
-        sendError(toResponse(res), 400, 'Missing body');
-        return;
-      }
-      if (data.currentUser.id !== userId) {
-        sendError(toResponse(res), 403, 'Forbidden');
-        return;
-      }
-      Object.assign(data.currentUser, body);
-      const userIndex = data.users.findIndex((entry) => entry.id === userId);
-      if (userIndex >= 0) {
-        Object.assign(data.users[userIndex], body);
-      }
-      sendJson(toResponse(res), 200, data.currentUser);
-    },
+    updateProfile: updateSelf,
+    updateUser: updateSelf,
     searchUsers: (c, _req, res) => {
       const context = toContext(c);
       const query = context.request.query;

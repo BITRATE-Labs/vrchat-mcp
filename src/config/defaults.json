@@ -1,10 +1,10 @@
 {
   "api": {
     "baseUrl": "https://api.vrchat.cloud/api/1",
-    "userAgent": "vrchat-mcp/{version}"
+    "userAgent": "VRChatMCP/{version} https://github.com/BITRATE-Labs/vrchat-mcp/issues"
   },
   "spec": {
-    "url": "https://vrchat.community/openapi.yaml"
+    "url": "bundled"
   },
   "logging": {
     "level": "info"

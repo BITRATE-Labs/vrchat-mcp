@@ -1,10 +1,11 @@
-import { appendFileSync, existsSync } from 'node:fs';
-import path from 'node:path';
+import { appendFileSync } from 'node:fs';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { toJSONSchema, type ZodTypeAny } from 'zod';
 
-const DEFAULT_MAX_TOOLS = 75;
-const DEFAULT_MAX_ARGUMENTS = 500;
+// 0.1.18 adds discovery, options, group announcements and V2 notifications.
+// Keep the token limits independent of the number of tools.
+const DEFAULT_MAX_TOOLS = 77;
+const DEFAULT_MAX_ARGUMENTS = 505;
 const DEFAULT_MAX_ESTIMATED_TOKENS = 30_000;
 // Spec v1.20.9 adds structured calendar recurrence inputs: measured input metadata
 // grows from 12,337 to 12,806 tokens (most added tokens are event inputs).
@@ -112,10 +113,6 @@ function resetConfigEnv(): void {
   if (process.env.VRCHAT_MCP_TOOL_BUDGET_USE_ENV === 'true') return;
   for (const key of CONFIG_ENV_KEYS) {
     delete process.env[key];
-  }
-  const localSpec = path.resolve('specs', 'vrchat-openapi.yaml');
-  if (existsSync(localSpec)) {
-    process.env.VRCHAT_MCP_SPEC_URL = localSpec;
   }
 }
 

@@ -95,6 +95,15 @@ describe('auth manager', () => {
     expect(authManager.getStatus().loggedIn).toBe(true);
   });
 
+  it('does not report a standalone second-factor cookie as a session', async () => {
+    const authManager = await loadAuthManager();
+    await authManager.setCookiesFromResponse('https://api.vrchat.cloud', [
+      'twoFactorAuth=two; Domain=vrchat.cloud; Path=/',
+    ]);
+    await authManager.init();
+    expect(authManager.getStatus()).toEqual({ loggedIn: false });
+  });
+
   it('logout clears cookies and emits status change', async () => {
     const authManager = await loadAuthManager();
     await authManager.setCookiesFromResponse('https://api.vrchat.cloud', [
@@ -158,7 +167,8 @@ describe('auth manager', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.body).toBe('Invalid origin');
+    expect(res.body).toContain('Invalid origin');
+    expect(res.body).not.toContain('evil.example');
   });
 
   it('rejects login form posts from non-http origins', async () => {
@@ -176,7 +186,7 @@ describe('auth manager', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.body).toBe('Invalid origin');
+    expect(res.body).toContain('Invalid origin');
   });
 
   it('rejects login form posts from userinfo-shaped origins', async () => {
@@ -194,7 +204,7 @@ describe('auth manager', () => {
     });
 
     expect(res.statusCode).toBe(403);
-    expect(res.body).toBe('Invalid origin');
+    expect(res.body).toContain('Invalid origin');
   });
 
   it('accepts loopback alias origins for local browser login posts', async () => {

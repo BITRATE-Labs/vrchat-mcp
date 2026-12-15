@@ -110,7 +110,12 @@ describe.sequential('auth login server', () => {
       });
 
     expect((await post(parsed.origin)).status).toBe(200);
-    expect((await post('null')).status).toBe(403);
+    const rejected = await post('null');
+    expect(rejected.status).toBe(403);
+    const body = await rejected.text();
+    expect(body).toContain('Invalid origin');
+    expect(body).toContain(parsed.origin);
+    expect(body).not.toContain(parsed.search);
   });
 
   it('renders the login form on GET', async () => {
@@ -118,6 +123,7 @@ describe.sequential('auth login server', () => {
     const { url } = await authManager.startLoginServer();
     const res = await fetch(url);
     expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
     const body = await res.text();
     expect(body).toContain('VRChat MCP Login');
     expect(body).toContain('Username');
@@ -186,9 +192,14 @@ describe.sequential('auth login server', () => {
     expect(body).not.toContain('class="error">2FA');
     expect(body).not.toContain('name="username"');
     expect(body).not.toContain('name="password"');
+    expect(authManager.getStatus()).toEqual({ loggedIn: false, pendingTwoFactor: 'totp' });
+    expect(await authManager.getCookieValue('auth')).toBeUndefined();
+    await authManager.init();
+    expect(authManager.getStatus().loggedIn).toBe(false);
+    expect(await authManager.getCookieValue('auth')).toBeUndefined();
   });
 
-  it('reset clears persisted partial auth cookies', async () => {
+  it('reset discards pending challenges and old code forms cannot resume them', async () => {
     const authManager = await getAuthManager();
     const { url } = await authManager.startLoginServer();
     const parsed = new URL(url);
@@ -210,17 +221,24 @@ describe.sequential('auth login server', () => {
       body: 'username=test&password=secret&totp=',
     });
 
-    expect(await authManager.getCookieValue('auth')).toBe('token');
+    expect(authManager.getStatus()).toEqual({ loggedIn: false, pendingTwoFactor: 'totp' });
 
     parsed.pathname = '/reset';
     await realFetch(parsed.toString());
 
     await authManager.init();
     expect(await authManager.getCookieValue('auth')).toBeUndefined();
-    expect(authManager.getStatus().loggedIn).toBe(false);
+    expect(authManager.getStatus()).toEqual({ loggedIn: false });
+    parsed.pathname = '/submit';
+    const stale = await realFetch(parsed.toString(), {
+      method: 'POST',
+      body: 'factorKind=totp&code=123456',
+    });
+    expect(await stale.text()).toContain('Start a new login');
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('accepts unified TOTP code input on second attempt using pending creds', async () => {
+  it('accepts unified TOTP code input on the original challenge without replaying credentials', async () => {
     const authManager = await getAuthManager();
     const { url } = await authManager.startLoginServer();
     const parsed = new URL(url);
@@ -234,12 +252,7 @@ describe.sequential('auth login server', () => {
       },
       {
         status: 200,
-        json: { requiresTwoFactorAuth: ['totp'] },
-        cookies: ['auth=token; Domain=vrchat.cloud; Path=/'],
-      },
-      {
-        status: 200,
-        json: {},
+        json: { verified: true },
         cookies: ['twoFactorAuth=ok; Domain=vrchat.cloud; Path=/'],
       },
     ];
@@ -260,6 +273,72 @@ describe.sequential('auth login server', () => {
 
     const body = await res.text();
     expect(body).toContain('Login successful');
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    const [endpoint, verification] = vi.mocked(globalThis.fetch).mock.calls[1];
+    expect(endpoint).toBe('https://api.vrchat.cloud/api/1/auth/twofactorauth/totp/verify');
+    expect(verification?.headers).toMatchObject({ cookie: 'auth=token' });
+    expect(verification?.headers).not.toHaveProperty('authorization');
+    expect(verification?.body).toBe(JSON.stringify({ code: '123456' }));
+    expect(authManager.getStatus()).toEqual({ loggedIn: true });
+    expect(await authManager.getCookieValue('auth')).toBe('token');
+    expect(await authManager.getCookieValue('twoFactorAuth')).toBe('ok');
+  });
+
+  it('encodes the two credential fields independently before Basic authentication', async () => {
+    const authManager = await getAuthManager();
+    const { url } = await authManager.startLoginServer();
+    const target = new URL(url);
+    target.pathname = '/submit';
+    globalThis.fetch = createMockFetch(
+      [{ status: 200, json: { id: 'usr_test' }, cookies: ['auth=test; Path=/'] }],
+      realFetch
+    );
+
+    const res = await realFetch(target, {
+      method: 'POST',
+      body: new URLSearchParams({ username: 'test+tag@example.org', password: 'p:a%+ s/é' }),
+    });
+
+    expect(await res.text()).toContain('Login successful');
+    const expected = Buffer.from('test%2Btag%40example.org:p%3Aa%25%2B%20s%2F%C3%A9').toString(
+      'base64'
+    );
+    expect(vi.mocked(globalThis.fetch).mock.calls[0][1]?.headers).toMatchObject({
+      authorization: 'Basic ' + expected,
+    });
+  });
+
+  it('clears cached pages when switching accounts, including the pending stage', async () => {
+    const { cacheManager } = await import('../../src/services/cache.js');
+    const authManager = await getAuthManager();
+    const { url } = await authManager.startLoginServer();
+    const target = new URL(url);
+    target.pathname = '/submit';
+    globalThis.fetch = createMockFetch(
+      [
+        { status: 200, json: { id: 'usr_A' }, cookies: ['auth=a; Path=/'] },
+        { status: 200, json: { requiresTwoFactorAuth: ['totp'] }, cookies: ['auth=b; Path=/'] },
+        { status: 200, json: { verified: true }, cookies: ['twoFactorAuth=ok; Path=/'] },
+      ],
+      realFetch
+    );
+    const submit = async (body: string) =>
+      (await realFetch(target, { method: 'POST', body })).text();
+    await submit('username=first&password=secret');
+    expect(authManager.getStatus()).toEqual({ loggedIn: true });
+    cacheManager.set('notifications:v2:limit=50', 'first user', 60_000, ['notifications']);
+    cacheManager.set('friends', 'first user', 60_000);
+    await submit('username=second&password=secret');
+    expect(authManager.getStatus()).toEqual({ loggedIn: false, pendingTwoFactor: 'totp' });
+    expect(cacheManager.get('notifications:v2:limit=50')).toBeUndefined();
+    expect(cacheManager.get('friends')).toBeUndefined();
+    cacheManager.set('notifications:recent', 'pending', 60_000, ['notifications']);
+    await submit('factorKind=totp&code=123456');
+    expect(authManager.getStatus()).toEqual({ loggedIn: true });
+    expect(cacheManager.get('notifications:recent')).toBeUndefined();
+    cacheManager.set('notifications:recent', 'second user', 60_000);
+    await authManager.logout();
+    expect(cacheManager.get('notifications:recent')).toBeUndefined();
   });
 
   it('reports TOTP verification errors', async () => {
@@ -291,6 +370,8 @@ describe.sequential('auth login server', () => {
 
     const body = await res.text();
     expect(body).toContain('TOTP verify failed: 401');
+    expect(authManager.getStatus()).toEqual({ loggedIn: false, pendingTwoFactor: 'totp' });
+    expect(await authManager.getCookieValue('auth')).toBeUndefined();
   });
 
   it('prompts for email OTP when required', async () => {
@@ -319,6 +400,9 @@ describe.sequential('auth login server', () => {
     expect(body).toContain('Email verification required');
     expect(body).toContain('Email verification code');
     expect(body).not.toContain('class="error">2FA');
+    expect(authManager.getStatus()).toEqual({ loggedIn: false, pendingTwoFactor: 'emailOtp' });
+    const reopened = await realFetch(url);
+    expect(await reopened.text()).toContain('Email verification code');
   });
 
   it('reports email OTP verification errors', async () => {
@@ -376,5 +460,8 @@ describe.sequential('auth login server', () => {
 
     const body = await res.text();
     expect(body).toContain('Login failed: 403');
+    await authManager.init();
+    expect(authManager.getStatus()).toEqual({ loggedIn: false });
+    expect(await authManager.getCookieValue('auth')).toBeUndefined();
   });
 });

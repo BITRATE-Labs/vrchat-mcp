@@ -81,6 +81,7 @@ export function parseServerCliOptions(
 
 export function serverCliUsage(): string {
   return `Usage: vrchat-mcp [options]
+       vrchat-mcp usage [show|reset]  Inspect or clear local usage counts
 
 Options:
   --transport <stdio|http>  Transport mode (default: stdio)

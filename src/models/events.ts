@@ -127,7 +127,7 @@ export const CalendarEventDeleteSchema = z.strictObject({
   groupId: schemas.GroupID,
   calendarId: schemas.CalendarID,
   targetKind: CalendarEventTargetKindSchema.describe(
-    'Required safety check. Use single_event for a non-recurring event, occurrence for a generated recurring occurrence, or series for the recurring parent series.'
+    'Confirm a single event, one occurrence or the entire series.'
   ),
 });
 

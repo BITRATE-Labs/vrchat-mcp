@@ -1,6 +1,10 @@
 ﻿dist
+mcpb/build/
+site/dist/
+.tmp-*/
 node_modules
 coverage
 package-lock.json
 *.log
 .DS_Store
+src/generated/vrchat-openapi.json

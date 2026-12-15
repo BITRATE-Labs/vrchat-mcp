@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a setup problem or a tool that returned the wrong result.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. [Report security issues privately](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/SECURITY.md).
+        Remove login links, cookies, tokens, passwords, 2FA secrets, usernames, IDs, friend lists and private locations. Do not attach full logs, config files or VRCX databases.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the OS, Node.js version (`node -v`), MCP client and VRChat MCP version or commit, if known.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce this?
+      description: Include the tool name and the smallest example that shows the problem. Use made-up data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect, and what happened instead?
+      description: If there was an error, include only the relevant redacted message.
+    validations:
+      required: true

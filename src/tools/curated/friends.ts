@@ -52,7 +52,7 @@ export function registerCuratedFriendTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.friends.search'),
     {
-      description: 'Search friends by display name (read-only).',
+      description: 'Search friends by display name.',
       inputSchema: FriendSearchInputSchema,
       outputSchema: FriendSearchOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -84,7 +84,7 @@ export function registerCuratedFriendTools(server: McpServer): void {
     toolName('vrchat.friends.list'),
     {
       description:
-        'List friends with cache-backed pagination (read-only). Defaults to online-only; set includeOffline=true to include offline friends.',
+        'List online friends. Set includeOffline for all.',
       inputSchema: FriendsListInputSchema,
       outputSchema: FriendsListOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -125,7 +125,7 @@ export function registerCuratedFriendTools(server: McpServer): void {
     toolName('vrchat.friends.overview'),
     {
       description:
-        'Summarize friends by status and location with enriched world/group info (read-only).',
+        'Summarize friends by status and location with enriched world/group info.',
       inputSchema: FriendsOverviewInputSchema,
       outputSchema: FriendsOverviewOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -169,7 +169,7 @@ export function registerCuratedFriendTools(server: McpServer): void {
     toolName('vrchat.friend_details'),
     {
       description:
-        "Get a friend's profile, status, and location details by display name or userId (read-only).",
+        "Get a friend's profile, status, and location details by display name or userId.",
       inputSchema: FriendDetailsInputSchema,
       outputSchema: FriendDetailsOutputSchema,
       annotations: readOnlyToolAnnotations,

@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest a task or workflow for VRChat MCP.
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do?
+      description: Explain where the current tools fall short. Leave out real names, IDs, locations, credentials and private data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What result would help?
+      description: Mention any changes the tool would make to your account or group.

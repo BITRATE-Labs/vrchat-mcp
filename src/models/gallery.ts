@@ -8,7 +8,7 @@ export const GalleryImageDeleteInputSchema = z
       .min(1)
       .regex(/^file_[A-Za-z0-9-]+$/)
       .describe(
-        'Exact gallery fileId from vrchat_gallery_images. Deletes the underlying file; existing references may be affected.'
+        'Exact fileId from vrchat_gallery_images.'
       ),
   })
   .strict();

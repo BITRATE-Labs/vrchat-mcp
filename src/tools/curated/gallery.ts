@@ -19,7 +19,7 @@ export function registerCuratedGalleryTools(server: McpServer): void {
     toolName('vrchat.gallery.image.delete'),
     {
       description:
-        'Delete one exact image file owned by the signed-in account and tagged gallery. Existing posts, events, or other references may be affected. Does not check usage; the caller decides what to preserve.',
+        'Delete one of your gallery images by file ID. Check references first to avoid breaking posts or events.',
       inputSchema: GalleryImageDeleteInputSchema,
       outputSchema: GalleryImageDeleteOutputSchema,
       annotations: destructiveToolAnnotations,
@@ -43,7 +43,7 @@ export function registerCuratedGalleryTools(server: McpServer): void {
     toolName('vrchat.gallery.images'),
     {
       description:
-        'List every image in the signed-in account gallery with compact metadata and total count. Fetches all pages internally; reuse fileId when attaching existing artwork.',
+        'List your full gallery with IDs for attaching images.',
       inputSchema: GalleryImagesInputSchema,
       outputSchema: GalleryImagesOutputSchema,
       annotations: readOnlyToolAnnotations,

@@ -49,7 +49,15 @@ describe('operation details', () => {
       | { type?: unknown; properties?: Record<string, unknown> }
       | undefined;
     expect(schema?.type).toBe('object');
-    expect(schema?.properties?.bio).toEqual({ type: 'string' });
+    expect(schema?.properties?.pronouns).toEqual({ type: 'string' });
+    expect(schema?.properties?.bio).toBeUndefined();
+    const profile = await getOperationDetails('updateProfile');
+    expect(profile).toMatchObject({
+      method: 'PUT',
+      path: '/profile/{userId}',
+      curatedToolName: 'vrchat_profile_update',
+      requestBody: { schema: { properties: { bio: { type: 'string' } } } },
+    });
   });
 
   it('throws for unknown operationIds', async () => {

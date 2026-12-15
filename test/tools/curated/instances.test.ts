@@ -33,7 +33,7 @@ describe('curated instance tools', () => {
         calendarEntryId: 'cal_1',
       },
     });
-    vi.mocked(createInstance).mockResolvedValue({ id: 'inst_1' });
+    vi.mocked(createInstance).mockResolvedValue({ status: 'created', instance: { id: 'inst_1' } });
 
     const server = new FakeServer();
     registerCuratedInstanceTools(server as unknown as McpServer);
@@ -55,7 +55,7 @@ describe('curated instance tools', () => {
         region: 'us',
         displayName: 'Test Instance',
         calendarEntryId: 'cal_1',
-      }),
+      })
     );
     expect(result).toMatchObject({
       structuredContent: { status: 'created' },
@@ -115,7 +115,7 @@ describe('curated instance tools', () => {
         groupAccessType: 'members',
       },
     });
-    vi.mocked(createInstance).mockResolvedValue({ id: 'inst_2' });
+    vi.mocked(createInstance).mockResolvedValue({ status: 'created', instance: { id: 'inst_2' } });
 
     const server = new FakeServer();
     registerCuratedInstanceTools(server as unknown as McpServer);
@@ -136,7 +136,7 @@ describe('curated instance tools', () => {
         region: 'us',
         ownerId: 'grp_1',
         groupAccessType: 'members',
-      }),
+      })
     );
   });
 

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VRChat MCP</title>
+    <meta
+      name="description"
+      content="Connect your agent to VRChat from your own computer. Copy setup instructions and test the connection without signing in."
+    />
+    <link rel="canonical" href="https://vrchatmcp.basicbit.net/" />
+    <link rel="icon" href="logo.svg" type="image/svg+xml" />
+    <script>
+      try {
+        if (localStorage.getItem('vrchat-mcp-theme') === 'light') {
+          document.documentElement.dataset.theme = 'light';
+        }
+      } catch {
+        // Use the default theme if browser storage is unavailable.
+      }
+    </script>
+    <link rel="stylesheet" href="site.css" />
+    <script defer src="setup.js"></script>
+  </head>
+  <body>
+    <header>
+      <a
+        class="brand"
+        href="https://www.npmjs.com/package/@basicbit/vrchat-mcp"
+        aria-label="@basicbit/vrchat-mcp on npm"
+      >
+        <img src="logo.svg" width="39" height="39" alt="" />
+        <span>@basicbit/vrchat-mcp</span>
+      </a>
+      <nav aria-label="Project">
+        <a href="#tools">Tools</a>
+        <a href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/privacy.md">Privacy</a>
+        <a href="https://github.com/BITRATE-Labs/vrchat-mcp"
+          >GitHub <span aria-hidden="true">↗</span></a
+        >
+        <button id="theme" type="button" hidden>
+          <svg
+            width="21"
+            height="21"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <g class="sun">
+              <circle cx="12" cy="12" r="4.5" />
+              <path
+                d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"
+              />
+            </g>
+            <path class="moon" d="M20.8 14.1A9 9 0 0 1 9.9 3.2a9 9 0 1 0 10.9 10.9Z" />
+          </svg>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <section class="intro" aria-labelledby="title">
+        <div>
+          <h1 id="title">VRChat MCP</h1>
+          <p class="lead">
+            Ask your agent to check who’s online, find a world to visit or look up your next
+            group event.
+          </p>
+          <div class="actions">
+            <button id="copy" type="button" hidden>
+              <svg
+                viewBox="0 0 24 24"
+                width="19"
+                height="19"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <rect x="8" y="8" width="12" height="13" rx="2.5" />
+                <path
+                  d="M15.5 5V4.7C15.5 3.3 14.4 2.5 13 2.5H5.6C4 2.5 3 3.5 3 5v8C3 14.5 4 15.5 5.5 15.5H6"
+                />
+              </svg>
+              <span>Copy Agent Instructions</span>
+            </button>
+            <a id="preview" href="agent.txt">View instructions</a>
+          </div>
+          <p id="status" role="status">Paste into your agent for read-only setup.</p>
+        </div>
+        <img class="art" src="portal.svg" alt="" width="520" height="410" />
+      </section>
+      <section id="tools" aria-labelledby="capabilities">
+        <div class="section-head">
+          <h2 id="capabilities">What you can do</h2>
+          <label><input id="show-names" type="checkbox" /> Show tool names</label>
+        </div>
+        <p>
+          The setup above starts read-only. Your VRChat permissions still apply.
+          <a
+            href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md#allow-changes"
+            >How to allow changes</a
+          >
+        </p>
+        <div class="topics">{{topics}}</div>
+        <details class="technical">
+          <summary>How the MCP tools work</summary>
+          <p>
+            The default server lists {{toolCount}} tools. The read-only setup hides
+            <code>vrchat_write</code> and <code>vrchat_delete</code> and blocks changes to VRChat
+            through the remaining tools.
+          </p>
+          <p>
+            <strong>Curated tools</strong> handle common tasks. For example,
+            <code>vrchat_friends_overview</code> collects your friends list and groups people by
+            status and location.
+          </p>
+          <p>
+            <strong>Generated tools</strong> cover {{operationCount}} more API operations. Find an
+            operation ID with <code>vrchat_operations</code> and check its inputs with
+            <code>vrchat_operation_details</code>. Pass that ID to <code>vrchat_read</code> for GET,
+            <code>vrchat_write</code> for POST, PUT or PATCH, or <code>vrchat_delete</code>
+            for DELETE.
+          </p>
+          <p>
+            <strong>Raw API access</strong> is off by default. If enabled, <code>vrchat_call</code>
+            takes a known operation ID and its parameters. The server still checks which operations
+            you can run.
+          </p>
+          <p>
+            <a href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md"
+              >Tool guide</a
+            >
+            ·
+            <a href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools.md"
+              >Full catalog and schemas</a
+            >
+          </p>
+        </details>
+      </section>
+      <section class="questions" aria-labelledby="setup-help">
+        <h2 id="setup-help">Setup questions</h2>
+        <details>
+          <summary>Which agents can I use?</summary>
+          <p>
+            The <a href="llms.txt">setup index</a> has examples for Codex, Claude Code, Claude
+            Desktop, Cursor, Gemini CLI, GitHub Copilot and OpenCode. Other clients can use local
+            MCP over stdio. You can also
+            <a href="https://github.com/BITRATE-Labs/vrchat-mcp#quick-start">set it up manually</a>.
+          </p>
+        </details>
+        <details>
+          <summary>What will my agent change?</summary>
+          <p>
+            It checks for
+            <a href="https://nodejs.org/en/download">Node.js {{minimumNode}} or newer</a>, adds
+            VRChat MCP to your client and checks VRChat’s server time. You can test without signing
+            in.
+          </p>
+          <p>
+            These instructions disable VRChat API writes and live updates. They keep session cookies
+            in memory. The package defaults allow writes and save sessions.
+          </p>
+        </details>
+        <details>
+          <summary>When do I need to sign in?</summary>
+          <p>
+            Sign in for your friends, groups and notifications. Use
+            <code>vrchat_auth_begin</code> to open the local sign-in page. Keep passwords and login
+            codes out of chat.
+          </p>
+          <p>
+            Your client may send results to its model provider. If you use VRCX, local history can
+            be available even while signed out.
+            <a href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/privacy.md"
+              >Read the privacy notes</a
+            >.
+          </p>
+        </details>
+      </section>
+    </main>
+    <footer>
+      <span>Unofficial project. Unaffiliated with VRChat Inc.</span>
+      <a href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/CHANGELOG.md"
+        >Release notes · {{version}}</a
+      >
+    </footer>
+    <dialog id="instructions" aria-labelledby="heading">
+      <div class="dialog-head">
+        <h2 id="heading">Agent instructions</h2>
+        <form method="dialog"><button aria-label="Close" class="close">×</button></form>
+      </div>
+      <textarea id="text" aria-label="Setup instructions" readonly spellcheck="false">
+{{instructions}}</textarea>
+      <p role="status" id="help">Paste these into the agent that manages your MCP setup.</p>
+      <button type="button" id="copy-preview">Copy Agent Instructions</button>
+    </dialog>
+  </body>
+</html>

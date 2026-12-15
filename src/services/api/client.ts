@@ -2,11 +2,23 @@ import { z } from 'zod';
 import { callOperation } from '../../core/client.js';
 import { callReadOperation, type ReadToolOptions } from '../../core/readTools.js';
 import { schemas } from '../../generated/vrchat-schemas.js';
+import { NotificationV2RecordSchema } from '../../models/notifications.js';
 import { parseArrayWithSchema, parseWithSchema } from '../../utils/schema.js';
 import { parseCalendarEventDiscovery, parseCalendarEvents } from '../events/utils.js';
 
 const UserSchema = schemas.User.partial();
-const CurrentUserSchema = schemas.CurrentUser.partial();
+// Never invent an offline status when a partial profile omits it. The status
+// is carried forward into account updates.
+const CurrentUserSchema = schemas.CurrentUser.partial().extend({
+  status: schemas.UserStatus.optional(),
+});
+const PublicProfileChanges = schemas.PublicProfile.pick({
+  bio: true,
+  bioLinks: true,
+  userIcon: true,
+})
+  .partial()
+  .strip();
 const InstanceSchema = schemas.Instance.partial();
 const WorldSchema = schemas.World.partial();
 const LimitedWorldSchema = schemas.LimitedWorld.partial();
@@ -25,6 +37,8 @@ function parseNullable<T>(schema: z.ZodType<T>, value: unknown, label: string): 
 }
 
 const readParsers = {
+  getNotificationV2s: (data: unknown) =>
+    parseArrayWithSchema(NotificationV2RecordSchema, data, 'getNotificationV2s'),
   getUser: (data: unknown) => parseNullable(UserSchema, data, 'getUser'),
   getUserByName: (data: unknown) => parseNullable(UserSchema, data, 'getUserByName'),
   getCurrentUser: (data: unknown) => parseNullable(CurrentUserSchema, data, 'getCurrentUser'),
@@ -81,6 +95,7 @@ const writeParsers = {
   inviteMyselfTo: (data: unknown) => parseNullable(SentNotificationSchema, data, 'inviteMyselfTo'),
   inviteUser: (data: unknown) => parseNullable(SentNotificationSchema, data, 'inviteUser'),
   updateAvatar: (data: unknown) => parseNullable(schemas.Avatar.partial(), data, 'updateAvatar'),
+  updateProfile: (data: unknown) => PublicProfileChanges.safeParse(data).data ?? null,
   updateUser: (data: unknown) => parseNullable(CurrentUserSchema, data, 'updateUser'),
   createGroupCalendarEvent: (data: unknown) =>
     parseNullable(CalendarEventSchema, data, 'createGroupCalendarEvent'),

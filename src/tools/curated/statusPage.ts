@@ -13,7 +13,7 @@ export function registerCuratedStatusPageTools(server: McpServer): void {
     toolName('vrchat.status.page.overview'),
     {
       description:
-        'Compact VRChat status-page overview: up/down state, graph min/max/current values, unresolved + recent incidents, and active + upcoming maintenance (read-only).',
+        'Check service health, metrics, recent incidents and maintenance.',
       inputSchema: StatusPageOverviewInputSchema,
       outputSchema: StatusPageOverviewOutputSchema,
       annotations: readOnlyToolAnnotations,

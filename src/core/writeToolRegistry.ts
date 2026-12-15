@@ -111,7 +111,7 @@ export async function registerGeneratedWriteTools(
       server,
       toolNameValue: toolName('vrchat.write'),
       description:
-        'Call an available generated VRChat POST/PUT/PATCH operation by operationId. Use vrchat_operations and vrchat_operation_details to discover params/body.',
+        'Run a POST, PUT or PATCH by operationId. Check vrchat_operation_details for the body.',
       availableOperationIds: availableWriteOperationIds,
       outputSchema: options.writeOutputSchema,
       respond: options.respond,
@@ -125,7 +125,7 @@ export async function registerGeneratedWriteTools(
       server,
       toolNameValue: toolName('vrchat.delete'),
       description:
-        'Call an available generated VRChat DELETE operation by operationId. Use vrchat_operations and vrchat_operation_details to discover params/body.',
+        'Run a DELETE by operationId. Check vrchat_operation_details before deleting.',
       availableOperationIds: availableDeleteOperationIds,
       outputSchema: options.writeOutputSchema,
       respond: options.respond,

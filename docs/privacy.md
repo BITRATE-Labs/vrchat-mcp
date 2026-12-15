@@ -2,9 +2,15 @@
 
 VRChat MCP runs locally on your machine as a stdio MCP server by default. It also provides an opt-in Streamable HTTP listener that is hard-bound to `127.0.0.1` and protected by a required bearer token. The project does not operate a hosted service for your VRChat session.
 
+## Optional local counts
+
+[Usage counts](./usage.md) are off by default. If you opt in, weekly totals stay on your computer. You can inspect the report before sharing it or erase the local database. The MCP and the setup site do not send reports to the project.
+
 ## Data Access
 
 Depending on which tools you call, VRChat MCP can retrieve VRChat account, friend, world, group, event, notification, invite, avatar, status, and local VRCX history data. Tool results are returned to the MCP client that launched the server.
+
+Your client controls which tool results it shares with a model provider. Results can include locations, messages and personal notes. Only connect clients you trust. The setup examples keep credentials in the local login page and store session cookies in memory. Memory sessions end when the server stops.
 
 ## Authentication Storage
 
@@ -15,6 +21,8 @@ VRChat's Creator Guidelines caution third-party API applications not to request 
 Headless login is opt-in and off unless `VRCHAT_MCP_USERNAME`, `VRCHAT_MCP_PASSWORD`, and `VRCHAT_MCP_TOTP_SECRET` are all set. The server reads them from its own environment and never asks anyone for credentials. Use it only for an account you own and operate. Whoever can read that environment holds both the password and the second factor, so keep the values in a mode 0600 env file rather than in MCP host config. The server never logs or returns the password, the TOTP secret, generated codes, or cookie values. See the Headless Login section of the README for the rate limits on automatic logins.
 
 ## Network Requests
+
+The default server reads the API definition from the installed package. A custom `VRCHAT_MCP_SPEC_URL` can change which operations are available and which paths receive requests. Use only trusted sources.
 
 The server makes requests to VRChat APIs, VRChat pipeline services, and VRChat status endpoints as needed for the tools you call. VRCX features read local VRCX database files on your machine when VRCX data is present.
 

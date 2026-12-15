@@ -2,8 +2,13 @@ import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   NotificationsRecentInputSchema,
   NotificationsRecentOutputSchema,
+  NotificationsV2InputSchema,
+  NotificationsV2OutputSchema,
 } from '../../models/notifications.js';
-import { listRecentNotifications } from '../../services/notifications/index.js';
+import {
+  listNotificationsV2,
+  listRecentNotifications,
+} from '../../services/notifications/index.js';
 import { readOnlyToolAnnotations } from '../../utils/toolAnnotations.js';
 import { toolName } from '../../utils/toolNames.js';
 import { textContent, toolError } from '../../utils/toolResponses.js';
@@ -12,7 +17,8 @@ export function registerCuratedNotificationTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.notifications.recent'),
     {
-      description: 'List recent notifications (read-only).',
+      description:
+        'List friend requests, invites and messages.',
       inputSchema: NotificationsRecentInputSchema,
       outputSchema: NotificationsRecentOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -37,6 +43,27 @@ export function registerCuratedNotificationTools(server: McpServer): void {
         const message = err instanceof Error ? err.message : 'Unknown error';
         return toolError(message);
       }
+    }
+  );
+  server.registerTool(
+    toolName('vrchat.notifications.v2'),
+    {
+      description:
+        'Filter one page of group, event and other V2 notices.',
+      inputSchema: NotificationsV2InputSchema,
+      outputSchema: NotificationsV2OutputSchema,
+      annotations: readOnlyToolAnnotations,
     },
+    async (args) => {
+      try {
+        const payload = await listNotificationsV2(args);
+        return {
+          content: textContent(JSON.stringify(payload, null, 2)),
+          structuredContent: payload,
+        };
+      } catch (err) {
+        return toolError(err instanceof Error ? err.message : 'Unknown error');
+      }
+    }
   );
 }

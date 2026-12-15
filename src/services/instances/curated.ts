@@ -1,21 +1,18 @@
-import type {
-  InstanceCreateInput,
-  InstanceCreateRequest,
-  InstanceLinkEventInput,
+import { z } from 'zod';
+import { callOperation } from '../../core/client.js';
+import {
+  CreatedInstanceSchema,
+  type InstanceAnnouncementInput,
+  type InstanceCreateInput,
+  type InstanceCreateRequest,
+  type InstanceLinkEventInput,
 } from '../../models/instances.js';
 import { checkGroupAllowed } from '../groups/allowlist.js';
-import {
-  callReadOperationParsed,
-  callWriteOperationParsed,
-  type WriteOperationData,
-} from '../api/client.js';
+import { callReadOperationParsed } from '../api/client.js';
 import { cacheManager } from '../cache.js';
 
 export type InstanceCreatePreparation =
-  | { ok: true; request: InstanceCreateRequest }
-  | { ok: false; reason: string };
-
-type InstanceRecord = WriteOperationData<'createInstance'>;
+  { ok: true; request: InstanceCreateRequest } | { ok: false; reason: string };
 
 type OwnerIdResolution = { ok: true; ownerId: string | null } | { ok: false; reason: string };
 
@@ -64,6 +61,13 @@ function resolveOwnerId(input: InstanceCreateInput): OwnerIdResolution {
 
 function applyOptionalFields(request: InstanceCreateRequest, input: InstanceCreateInput): void {
   if (input.displayName) request.displayName = input.displayName;
+  if (input.description !== undefined) request.description = input.description;
+  if (input.categoryId) request.categoryId = input.categoryId;
+  if (input.vibeIds) request.vibeIds = input.vibeIds;
+  if (input.languages) request.languages = input.languages;
+  if (input.minimumAvatarPerformance) {
+    request.minimumAvatarPerformance = input.minimumAvatarPerformance;
+  }
   if (input.inviteOnly !== undefined) request.inviteOnly = input.inviteOnly;
   if (input.canRequestInvite !== undefined) request.canRequestInvite = input.canRequestInvite;
   if (input.queueEnabled !== undefined) request.queueEnabled = input.queueEnabled;
@@ -117,11 +121,76 @@ export function prepareInstanceCreate(input: InstanceCreateInput): InstanceCreat
   return { ok: true, request };
 }
 
-export async function createInstance(
-  request: InstanceCreateRequest
-): Promise<InstanceRecord | null> {
-  const result = await callWriteOperationParsed('createInstance', undefined, request);
-  return result.data ?? null;
+// Preserve usable lookup keys independently if another field is malformed.
+const createdIdentity = z.object({
+  id: CreatedInstanceSchema.shape.id.catch(undefined),
+  instanceId: CreatedInstanceSchema.shape.instanceId.catch(undefined),
+  worldId: CreatedInstanceSchema.shape.worldId.catch(undefined),
+  location: CreatedInstanceSchema.shape.location.catch(undefined),
+});
+
+export async function createInstance(request: InstanceCreateRequest) {
+  // callOperation throws on HTTP failures. Once VRChat accepts this write, a
+  // response shape change must never turn it into an invitation to create twice.
+  const { data } = await callOperation({ operationId: 'createInstance', body: request });
+  cacheManager.invalidateByTag(`instances:${request.worldId}`);
+  if (request.type === 'group' && request.ownerId) {
+    cacheManager.invalidateByTag(`groups:${request.ownerId}`);
+  }
+  const parsed = CreatedInstanceSchema.safeParse(data);
+  if (parsed.success && (parsed.data.location || parsed.data.instanceId || parsed.data.id)) {
+    return { status: 'created' as const, instance: parsed.data };
+  }
+  const identity = createdIdentity.safeParse(data).data;
+  return {
+    status: 'accepted' as const,
+    instance: identity?.location || identity?.instanceId || identity?.id ? identity : null,
+    warning:
+      'VRChat accepted the creation request but returned incomplete instance details. Check the instance in VRChat before trying again. Do not retry automatically.',
+  };
+}
+
+async function readOwnedGroupInstance({
+  groupId,
+  worldId,
+  instanceId,
+}: Pick<InstanceLinkEventInput, 'groupId' | 'worldId' | 'instanceId'>) {
+  // Both link and announce require fresh ownership, even after a preview.
+  const { data: instance } = await callReadOperationParsed('getInstance', { worldId, instanceId });
+  if (!instance) throw new Error(`Instance ${worldId}:${instanceId} not found.`);
+  if (instance.type !== 'group' || instance.ownerId !== groupId) {
+    throw new Error(`Instance ${worldId}:${instanceId} is not owned by group ${groupId}.`);
+  }
+  if (
+    (instance.worldId && instance.worldId !== worldId) ||
+    (instance.instanceId && instance.instanceId !== instanceId)
+  ) {
+    throw new Error('VRChat returned a different instance. Check worldId and instanceId.');
+  }
+  return instance;
+}
+
+export async function announceToInstance(input: InstanceAnnouncementInput) {
+  const { groupId, worldId, instanceId, send, ...body } = input;
+  const allowed = checkGroupAllowed(groupId);
+  if (!allowed.ok) throw new Error(allowed.reason);
+  if (body.imageVersion !== undefined && !body.imageId) {
+    throw new Error('imageVersion requires imageId.');
+  }
+  const instance = await readOwnedGroupInstance(input);
+  const details = {
+    groupId,
+    location: `${worldId}:${instanceId}`,
+    instanceName: instance.displayName ?? instance.name ?? instanceId,
+    ...body,
+  };
+  if (send !== true) return { status: 'preview' as const, ...details };
+  await callOperation({
+    operationId: 'createInstanceAnnouncement',
+    params: { worldId, instanceId },
+    body,
+  });
+  return { status: 'sent' as const, ...details };
 }
 
 function invalidateInstanceLinkCaches(input: InstanceLinkEventInput): void {
@@ -142,20 +211,10 @@ async function applyInstanceCalendarLink(input: InstanceLinkEventInput) {
     );
   }
 
-  const instanceResult = await callReadOperationParsed('getInstance', {
-    worldId: input.worldId,
-    instanceId: input.instanceId,
-  });
-  const instance = instanceResult.data;
-  if (!instance) throw new Error(`Instance ${input.worldId}:${input.instanceId} not found.`);
-  if (instance.type !== 'group' || instance.ownerId !== input.groupId) {
-    throw new Error(
-      `Refusing to link instance ${input.worldId}:${input.instanceId}: it is not owned by group ${input.groupId}.`
-    );
-  }
+  const instance = await readOwnedGroupInstance(input);
   const resultDetails = {
-    eventTitle: event.title,
-    instanceName: instance.displayName ?? instance.name,
+    eventTitle: event.title ?? input.calendarId,
+    instanceName: instance.displayName ?? instance.name ?? input.instanceId,
   };
   if (instance.calendarEntryId === input.calendarId) {
     invalidateInstanceLinkCaches(input);
@@ -169,11 +228,20 @@ async function applyInstanceCalendarLink(input: InstanceLinkEventInput) {
   }
 
   try {
-    await callWriteOperationParsed(
-      'updateInstance',
-      { worldId: input.worldId, instanceId: input.instanceId },
-      { calendarEntryId: input.calendarId }
-    );
+    const { data } = await callOperation({
+      operationId: 'updateInstance',
+      params: { worldId: input.worldId, instanceId: input.instanceId },
+      body: { calendarEntryId: input.calendarId },
+    });
+    const link = z.object({ calendarEntryId: z.literal(input.calendarId) }).safeParse(data);
+    if (!link.success) {
+      return {
+        status: 'accepted' as const,
+        ...resultDetails,
+        warning:
+          'VRChat accepted the update but did not confirm the calendar link. Check the instance before trying again. Do not retry automatically.',
+      };
+    }
   } finally {
     invalidateInstanceLinkCaches(input);
   }

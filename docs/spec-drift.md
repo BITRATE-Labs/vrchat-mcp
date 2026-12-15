@@ -5,21 +5,20 @@ observed API behavior. The live API remains the source of truth. This record dis
 current API discrepancies, upstream fixes, and local generator problems. Recheck dated
 observations before relying on them for substantive changes.
 
-## Generation input, 2026-09-08
+## Pinned release, 2026-12-14
 
-- Published source: https://vrchat.community/openapi.yaml
-- OpenAPI 3.0.3, document version 1.20.9.
-- Downloaded bundle SHA-256: `67595df7176ed1690a05ce0603427ea94c72234226cf77f880735ddd48cd5cb5`.
-- Audited upstream main: [`5542b9951b2872a0735e30d6ca0e47509814b346`](https://github.com/vrchatapi/specification/commit/5542b9951b2872a0735e30d6ca0e47509814b346).
-  The audited definitions agree with the bundle; this is not a byte-equivalence claim.
+The package, tool catalog and validator generator use the same community [1.24.0 release](https://github.com/vrchatapi/specification/releases/tag/v1.24.0). The [OpenAPI 3.0.4 JSON asset](https://github.com/vrchatapi/specification/releases/download/v1.24.0/openapi-3.0.json) is checked in byte for byte as `src/generated/vrchat-openapi.json`. Its SHA-256 is `3e7039d1858463b36264c8f74da22e593e1ab19de3c811fd8f38729cd713a72d`. The [MIT notice](../src/generated/LICENSE.vrchatapi) ships with it. The default upstream 3.2.1 asset has the same 336 operation IDs, methods and paths. The current generator cannot read that format.
 
-Download the bundle to the gitignored `specs/vrchat-openapi.yaml`, then run
-`npm run generate:schemas`, `npm run generate:test-schemas`, and
-`npm run generate:tools-docs`. Record its version/hash when refreshing. The published URL is
-mutable; compare the hash when reproducing this checkpoint. Do not manually edit generated
-schemas or the downloaded spec. Generator compatibility changes belong in
-`scripts/postprocess-schemas.ts`; endpoint-specific parser selection belongs in
-`src/services/api/client.ts`.
+Run `npm run spec:check` offline to verify the pinned file. Run `npm run spec:compare` to compare routes against the latest upstream 3.0 JSON, or `npm run spec:compare -- path/to/candidate.json` for a local release. Differences produce a nonzero exit and leave the checkout untouched. The comparison covers operation IDs, methods and paths. Check parameters, response types, permissions and new account actions separately.
+
+To update the release, review the differences, replace the JSON with the versioned asset, verify its checksum and update `scripts/check-spec.mjs` and this record. Check the upstream license. Run `npm run generate:schemas`, `npm run generate:test-schemas` and `npm run generate:tools-docs`, then `npm run release:verify`. CI checks regeneration and compares the packaged operation catalog with the docs. Keep local compatibility fixes in `scripts/postprocess-schemas.ts` and endpoint-specific parsers in `src/services/api/client.ts`.
+
+### Consumer changes in 1.24.0
+
+- Empty instances can report `dominantLanguage: null`. A simulated successful create returning this value failed parsing on 0.1.17. A packaged server test now requires one successful creation request. The pinned release includes `updateInstance`, so the local route fallback is gone. The narrow group and calendar ownership checks remain.
+- `updateProfile` owns public bio, links and icon edits. `updateUser` still handles pronouns, booping, content filters and status. The account parser must leave missing status unknown. The generated default of `offline` is unsuitable for a read followed by a write. Mock tests exercise the split and partial success.
+- Group audit arrays are sent as repeated query keys. The V2 inbox uses one `limit` and no offset. A read of three notifications confirmed a list with string IDs, boolean seen flags and data objects. The 3.0 representation flattens some notification unions. Curated parsing selects the fields it consumes and preserves unknown types.
+- A live public world search returned `ai_assets`, `ai_code` and `ai_other` tags. The corresponding world detail included `aiDisclosure` text. Absence of those fields leaves usage unknown. No account-changing call was used to validate these changes.
 
 ## Fixed upstream or corrected locally
 
@@ -69,12 +68,12 @@ remaining validation limits](research/calendar-recurrence-contract.md).
 ## Retained generator compatibility
 
 `openapi-zod-client` 1.18.3 still drops `nullable: true` siblings on ID references. Upstream
-already declares these nullable; do not report them as missing spec declarations:
+declares nullable references, including the following fields. The postprocessor follows the pinned declarations.
 
 - `CalendarEvent.imageId`
 - `Group.transferTargetId`
 - `GroupPost.editorId` and `imageId`
-- `Instance.categoryId`
+- `Instance.categoryId`, `creatorId`, `displayVibeId` and `dominantLanguage`
 
 The postprocessor preserves those nulls. Fresh group/calendar reads confirmed explicit nulls;
 GroupPost null handling also has a historical regression fixture. `Instance.categoryId` is a
@@ -109,11 +108,13 @@ IDs exactly matched the concatenation of `GET /favorites` with `type=world` and
 and three VRC+ entries. Additional offsets matched the per-type slices, including `n=2,offset=2`
 returning two ordinary and one VRC+ entry.
 
-These dated observations support the existing paginator's offset advance by requested page
-size, rather than combined response length. They do not establish behavior for every filter,
-sort, or account. No favorite was added or removed. The spec's generic number-of-objects
-wording needs endpoint-specific clarification; changing shared pagination parameters is not
-justified. PR114's later routing tests do not constitute a repeat of this live experiment.
+`getFavoritedWorlds` advances the offset by the requested page size for both slices. In a
+[local replay](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/test/core/read-tools.test.ts)
+on 2026-12-14 with ten favorites of each type
+and `n=2`, advancing by the combined response length returned 12 of 20 and reported the list
+as complete. Advancing by two returned all 20. Other endpoints can still advance by the row
+count when a short page explicitly reports `hasNext: true`. The replay used synthetic data.
+The last documented live check was in September and did not cover every filter or sort.
 
 ### Invite request `instanceId` needs the full location
 

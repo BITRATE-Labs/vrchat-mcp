@@ -10,9 +10,61 @@ export const CONTENT_MANAGEMENT_OPERATION_IDS = [
   'deleteWorld',
   'publishWorld',
   'unpublishWorld',
+  'addWorldTags',
+  'removeWorldTags',
+  'deleteWorldPlatform',
+] as const;
+
+// Some of these are GETs that reveal credentials or confirm an account change.
+// Neither a read-only configuration nor hiding a generated tool is sufficient.
+const ACCOUNT_OPERATIONS = [
+  'verifyAuthToken',
+  'confirmEmail',
+  'approveDeviceAuth',
+  'createDeviceCode',
+  'getDeviceAuthInfo',
+  'checkDeviceCode',
+  'resetPassword',
+  'registerUserAccount',
+  'disable2FA',
+  'verify2FAEmailCode',
+  'verifyRecoveryCode',
+  'cancelPending2FA',
+  'enable2FA',
+  'verifyPending2FA',
+  'verify2FA',
+  'resendEmailConfirmation',
+  'getRecoveryCodes',
+  'verifyLoginPlace',
+  'getOAuthRedirectCode',
+  'getSsoToken',
+  'deleteUser',
+] as const;
+
+// The generic client serializes JSON only. Never send a path or fabricated
+// binary field to a multipart-only endpoint.
+const MULTIPART_ONLY_OPERATIONS = [
+  'inviteUserWithPhoto',
+  'requestInviteWithPhoto',
+  'respondInviteWithPhoto',
+  'uploadGroupNameplateImage',
+  'uploadIcon',
+  'uploadPrint',
+  'editPrint',
 ] as const;
 
 const BLOCKED_OPERATION_REASONS = new Map<string, string>([
+  ...MULTIPART_ONLY_OPERATIONS.map(
+    (operationId) => [operationId, 'this upload requires multipart form data and cannot be sent as JSON.'] as const
+  ),
+  ...ACCOUNT_OPERATIONS.map(
+    (operationId) =>
+      [operationId, 'account and credential operations are disabled. Use the local login flow or VRChat directly.'] as const
+  ),
+  ['createUserModeration', 'instance moderation requires a verified owner and group allowlist check.'],
+  ['purchaseProductListing', 'purchases must be completed directly in VRChat.'],
+  ['submitContentAgreement', 'review and accept agreements directly in VRChat.'],
+  ['deleteAllUserPersistenceData', 'clearing all saved world data is disabled.'],
   [
     'getGroupAnnouncements',
     'group announcement endpoints are deprecated and unsafe.',
@@ -48,6 +100,13 @@ export function getBlockedOperationReason(operationId: string): string | undefin
  * tool consults this list so those bodies stay unreachable there too.
  */
 const CURATED_ONLY_OPERATION_IDS = new Map<string, string>([
+  ['logout', 'use vrchat_auth_logout to clear the local session.'],
+  ['updateUser', 'use vrchat_profile_update or the curated status tools.'],
+  ['updateProfile', 'use vrchat_profile_update for public profile fields.'],
+  [
+    'createInstanceAnnouncement',
+    'use vrchat_instance_announce to preview and explicitly send an announcement to a verified group instance.',
+  ],
   [
     'updateInstance',
     'use vrchat_instance_link_event, which only links an allowlisted group instance to an event owned by that same group.',

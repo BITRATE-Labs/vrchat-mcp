@@ -6,19 +6,18 @@ const SystemTime = z.string();
 const User = z
   .object({ id: z.string(), displayName: z.string(), username: z.string().optional() })
   .passthrough();
+const UpdateProfileRequest = z
+  .object({ bio: z.string(), bioLinks: z.array(z.string()), userIcon: z.string() })
+  .partial();
 const UpdateUserRequest = z
   .object({
-    bio: z.string(),
-    bioLinks: z.array(z.string()),
     pronouns: z.string(),
-    userIcon: z.string(),
     isBoopingEnabled: z.boolean(),
     contentFilters: z.array(z.string()),
     status: z.string(),
     statusDescription: z.string(),
   })
-  .partial()
-  .passthrough();
+  .partial();
 const Group = z.object({ id: z.string(), name: z.string() }).passthrough();
 const Friend = z
   .object({
@@ -83,6 +82,7 @@ export const schemas = {
   Config,
   SystemTime,
   User,
+  UpdateProfileRequest,
   UpdateUserRequest,
   Group,
   Friend,

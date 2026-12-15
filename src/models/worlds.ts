@@ -21,6 +21,8 @@ export const WorldSummarySchema = z.object({
   releaseStatus: z.string().optional(),
   updatedAt: z.string().optional(),
   tags: z.array(z.string()).optional(),
+  aiLabels: z.array(z.string()).optional(),
+  aiDisclosure: z.string().optional(),
   favoriteGroup: schemas.FavoriteGroupID.optional(),
   favoriteId: schemas.FavoriteID.optional(),
 });
@@ -56,6 +58,7 @@ export const WorldSearchInputSchema = z.strictObject({
   minUnityVersion: z.string().optional(),
   platform: z.string().optional(),
   includeTags: z.boolean().optional(),
+  includeAiUsage: z.boolean().optional().describe('Include AI labels and notes.'),
 });
 
 export const WorldFavoritesInputSchema = z.strictObject({
@@ -75,6 +78,7 @@ export const WorldFavoritesInputSchema = z.strictObject({
   platform: z.string().optional(),
   userId: schemas.UserID.optional(),
   includeTags: z.boolean().optional(),
+  includeAiUsage: z.boolean().optional().describe('Include AI labels and notes.'),
 });
 
 export const WorldProfileInputSchema = WorldShapeSchema.extend({
@@ -189,6 +193,7 @@ export function buildWorldSummary(world: WorldSummarySource): WorldSummary | nul
     releaseStatus: world.releaseStatus ?? undefined,
     updatedAt: world.updated_at ?? undefined,
     tags,
+    aiDisclosure: typeof world.aiDisclosure === 'string' ? world.aiDisclosure : undefined,
     favoriteGroup: world.favoriteGroup ?? undefined,
     favoriteId: world.favoriteId ?? undefined,
   };

@@ -109,28 +109,33 @@ function normalizeParams(params: Record<string, unknown>): Record<string, unknow
   return next;
 }
 
-function getPaginationParams(params: Record<string, unknown>): {
-  offset: number;
-  pageSize: number;
-  maxPages: number;
-  maxItems: number;
-  baseParams: Record<string, unknown>;
-} {
-  const baseParams = normalizeParams(params);
-  const offset = typeof baseParams.offset === 'number' ? baseParams.offset : 0;
-  const pageSize = typeof baseParams.n === 'number' ? baseParams.n : 100;
-  const maxPages = 10;
-  const maxItems = pageSize * maxPages;
-  return { offset, pageSize, maxPages, maxItems, baseParams };
-}
-
-async function supportsOffsetPagination(operationId: string): Promise<boolean> {
-  const index = await getSpecIndex();
-  const op = index.operations.get(operationId);
-  if (!op) return false;
-  const hasOffset = op.parameters.some((p) => p.in === 'query' && p.name === 'offset');
-  const hasN = op.parameters.some((p) => p.in === 'query' && p.name === 'n');
-  return hasOffset && hasN;
+async function resolvePageSize(
+  operationId: string,
+  params: Record<string, unknown>,
+  requested?: number
+): Promise<number> {
+  const { operations } = await getSpecIndex();
+  const op = operations.get(operationId);
+  const n = op?.parameters.find((p) => p.in === 'query' && p.name === 'n');
+  if (!n || !op?.parameters.some((p) => p.in === 'query' && p.name === 'offset')) {
+    throw new Error(
+      `Pagination not supported for ${operationId}; requires offset + n query params.`
+    );
+  }
+  const schema = n.schema;
+  const maximum =
+    schema &&
+    typeof schema === 'object' &&
+    'maximum' in schema &&
+    typeof schema.maximum === 'number'
+      ? schema.maximum
+      : undefined;
+  const size =
+    requested ?? (typeof params.n === 'number' ? params.n : Math.min(100, maximum ?? 100));
+  if (maximum !== undefined && size > maximum) {
+    throw new Error(`${operationId} allows at most ${maximum} items per page.`);
+  }
+  return size;
 }
 
 function shouldPaginate(page: ReadToolOptions['page'] | undefined): boolean {
@@ -144,29 +149,6 @@ function canContinuePaging(
   maxItems: number
 ): boolean {
   return pages < maxPages && items < maxItems;
-}
-
-function reachedPagingLimit(
-  pages: number,
-  maxPages: number,
-  items: number,
-  maxItems: number
-): boolean {
-  return pages >= maxPages || items >= maxItems;
-}
-
-function shouldMarkTruncatedAfterLoop(input: {
-  truncated: boolean;
-  pages: number;
-  maxPages: number;
-  items: number;
-  maxItems: number;
-  lastBatchSize: number;
-  pageSize: number;
-}): boolean {
-  if (input.truncated) return false;
-  if (input.lastBatchSize < input.pageSize) return false;
-  return reachedPagingLimit(input.pages, input.maxPages, input.items, input.maxItems);
 }
 
 function buildReadResponse(input: {
@@ -202,29 +184,19 @@ async function callReadOperationPaginated(
   options?: ReadToolOptions
 ): Promise<ReadOperationResult> {
   const page = options?.page;
-  const supported = await supportsOffsetPagination(operationId);
-  if (!supported) {
-    throw new Error(
-      `Pagination not supported for ${operationId}; requires offset + n query params.`
-    );
-  }
-
-  const defaults = getPaginationParams(params);
-  const pageSize = page?.size ?? defaults.pageSize;
-  const maxPages = page?.maxPages ?? defaults.maxPages;
-  const maxItems =
-    page?.maxItems ?? Math.max(1, Math.floor(pageSize)) * Math.max(1, Math.floor(maxPages));
-  const startOffset = page?.offset ?? defaults.offset;
+  const pageSize = await resolvePageSize(operationId, params, page?.size);
+  const maxPages = page?.maxPages ?? 10;
+  const maxItems = page?.maxItems ?? pageSize * maxPages;
+  const startOffset = page?.offset ?? (typeof params.offset === 'number' ? params.offset : 0);
 
   const collected: JsonValue[] = [];
   let offset = startOffset;
   let pages = 0;
   let truncated = false;
   let firstUrl: string | undefined;
-  let lastBatchSize = 0;
 
   while (canContinuePaging(pages, maxPages, collected.length, maxItems)) {
-    const pageParams = { ...defaults.baseParams, offset, n: pageSize };
+    const pageParams = { ...params, offset, n: pageSize };
     const result = await callOperation({ operationId, params: pageParams });
     firstUrl ??= result.url;
 
@@ -235,33 +207,18 @@ async function callReadOperationPaginated(
     }
 
     const batch = pageBatch.results;
-    lastBatchSize = batch.length;
     collected.push(...batch);
     pages += 1;
 
+    // Some endpoints tell us exactly when their final page is full.
     if (pageBatch.hasNext === false) break;
-    if (batch.length < pageSize) break;
-
-    if (reachedPagingLimit(pages, maxPages, collected.length, maxItems)) {
+    if (pageBatch.hasNext === undefined && batch.length < pageSize) break;
+    if (!batch.length || !canContinuePaging(pages, maxPages, collected.length, maxItems)) {
       truncated = true;
       break;
     }
-
-    offset += pageSize;
-  }
-
-  if (
-    shouldMarkTruncatedAfterLoop({
-      truncated,
-      pages,
-      maxPages,
-      items: collected.length,
-      maxItems,
-      lastBatchSize,
-      pageSize,
-    })
-  ) {
-    truncated = true;
+    // World favorites combine two slices, each with its own limit of n (see docs/spec-drift.md).
+    offset += operationId === 'getFavoritedWorlds' ? pageSize : batch.length;
   }
 
   const sliced = collected.slice(0, maxItems);
@@ -271,7 +228,7 @@ async function callReadOperationPaginated(
     items: sliced.length,
     pageSize,
     offsetStart: startOffset,
-    truncated,
+    truncated: truncated || collected.length > sliced.length,
   };
 
   return buildReadResponse({ data, options, url: firstUrl, page: pageInfo });

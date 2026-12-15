@@ -8,12 +8,12 @@
     "source": "github",
     "id": "1122295987"
   },
-  "version": "0.1.17",
+  "version": "0.1.18",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@basicbit/vrchat-mcp",
-      "version": "0.1.17",
+      "version": "0.1.18",
       "transport": {
         "type": "stdio"
       },
@@ -28,6 +28,13 @@
         {
           "name": "VRCHAT_MCP_USER_AGENT",
           "description": "Descriptive User-Agent for VRChat API requests.",
+          "format": "string",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "VRCHAT_MCP_USAGE",
+          "description": "Set to local for optional weekly counts stored only on this device. Leave unset to disable.",
           "format": "string",
           "isRequired": false,
           "isSecret": false

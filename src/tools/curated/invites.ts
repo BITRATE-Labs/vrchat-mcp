@@ -35,7 +35,7 @@ export function registerCuratedInviteTools(server: McpServer): void {
     toolName('vrchat.invite'),
     {
       description:
-        'Invite yourself or one/many users to an instance. Users may be usr_ ids or exact display names. Destination is here=true, a full location like "wrld_:instance", or worldId+instanceId. A bare instanceId is not accepted: VRChat needs the worldId and rejects the stripped form.',
+        'Invite yourself or others by ID or exact display name. Use here=true, a full location, or worldId with instanceId.',
       inputSchema: UnifiedInviteSchema,
       outputSchema: UnifiedInviteOutputSchema,
       annotations: writeToolAnnotations,
@@ -59,7 +59,7 @@ export function registerCuratedInviteTools(server: McpServer): void {
     toolName('vrchat.group.invite'),
     {
       description:
-        'Invite one or many users to a group. Users may be usr_ ids or exact display names. Requires groupId or shortCode. confirmOverrideBlock defaults false; pass true only to override an existing target-user block.',
+        'Invite users by ID or exact name to a group by ID or short code. confirmOverrideBlock=true overrides an existing block.',
       inputSchema: GroupInviteSchema,
       outputSchema: GroupInviteOutputSchema,
       annotations: writeToolAnnotations,
@@ -83,7 +83,7 @@ export function registerCuratedInviteTools(server: McpServer): void {
     toolName('vrchat.friend.request'),
     {
       description:
-        'Send friend requests to one or many users. Users may be usr_ ids or exact display names.',
+        'Request friendship by ID or exact display name.',
       inputSchema: FriendRequestSchema,
       outputSchema: FriendRequestOutputSchema,
       annotations: writeToolAnnotations,
@@ -106,7 +106,7 @@ export function registerCuratedInviteTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.boop'),
     {
-      description: 'Send boops to one or many users. Users may be usr_ ids or exact display names.',
+      description: 'Boop users by ID or exact display name.',
       inputSchema: BoopSchema,
       outputSchema: BoopOutputSchema,
       annotations: writeToolAnnotations,
@@ -190,7 +190,7 @@ export function registerCuratedInviteTools(server: McpServer): void {
     toolName('vrchat.invite.user_to_me'),
     {
       description:
-        'Invite a user to your current instance. Requires only the target userId; resolves your current location automatically. If you only have a display name, run vrchat_friends_search first to get userId.',
+        'Invite a userId to your current instance. Resolve names with vrchat_friends_search.',
       inputSchema: InviteUserToMeSchema,
       outputSchema: InviteUserToMeOutputSchema,
       annotations: writeToolAnnotations,

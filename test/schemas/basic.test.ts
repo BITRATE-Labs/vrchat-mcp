@@ -40,6 +40,23 @@ describe('basic schemas', () => {
     expect(parsed.instances?.[0]?.[1]).toBe(12);
   });
 
+  it('accepts an empty instance without a dominant language and preserves known references', () => {
+    const empty = {
+      id: 'wrld_test:1', creatorId: null, categoryId: null, displayVibeId: null, dominantLanguage: null,
+    };
+    expect(schemas.Instance.partial().parse(empty)).toMatchObject(empty);
+    expect(schemas.Instance.partial().safeParse({ dominantLanguage: 1 }).success).toBe(false);
+    const limited = { calendarEntryId: null, categoryId: null, displayVibeId: null };
+    expect(schemas.LimitedInstance.partial().parse(limited)).toMatchObject(limited);
+  });
+
+  it('preserves invite details for known and future notification types', () => {
+    const payload = { type: 'invite', details: { worldId: 'wrld_1:123' } };
+    expect(schemas.SentNotification.partial().parse(payload)).toMatchObject(payload);
+    const future = { type: 'future', details: { id: 'ntf_1' } };
+    expect(schemas.SentNotification.partial().parse(future)).toMatchObject(future);
+  });
+
   it('accepts live group posts without editor or image IDs', () => {
     const parsed = schemas.GroupPost.partial().parse({
       id: 'ntf_post',
@@ -56,8 +73,7 @@ describe('basic schemas', () => {
   });
 });
 
-// These contracts come from the published 2026-09-08 specification, not the
-// postprocessor. Catch stale generation and accidental widening on refresh.
+// Preserve these contracts across pinned community release updates.
 describe('current upstream schema contracts', () => {
   it('validates calendar occurrence kinds instead of passing unknown values through', () => {
     const event = {
