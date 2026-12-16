@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { displayCatalog, readCatalog } from './catalog.mjs';
+import { displayCatalog, readCatalog, verifyRelease } from './catalog.mjs';
 import { buildTopics } from './topics.mjs';
 
 const read = (file) => readFile(new URL('./dist/' + file, import.meta.url), 'utf8');
@@ -178,6 +178,13 @@ test('the rendered directory matches the registered tools and the routable opera
   const allNames = new Set([...tools, ...optional].map((t) => t.name));
   for (const [name] of html.matchAll(/\b(?:vrchat|vrcx)_[a-z0-9_]+\b/g))
     assert(allNames.has(name), name);
+});
+
+test('a blank release path cannot compare the checkout with itself', async () => {
+  const checkout = displayCatalog(await readCatalog());
+  for (const path of ['', '   ']) {
+    await assert.rejects(verifyRelease(path, manifest, checkout), /Missing release directory/);
+  }
 });
 
 test('publication checks tool annotations without splitting the directory by access', async () => {

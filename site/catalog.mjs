@@ -126,6 +126,7 @@ export function displayCatalog(catalog) {
 }
 
 export async function verifyRelease(directory, manifest, expected) {
+  assert(directory?.trim(), 'Missing release directory');
   const pkg = JSON.parse(await readFile(resolve(directory, 'package.json'), 'utf8'));
   assert.equal(pkg.name, manifest.name);
   assert.equal(pkg.version, manifest.version);
