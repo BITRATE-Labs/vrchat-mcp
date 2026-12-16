@@ -73,6 +73,7 @@
             <button
               id="copy"
               type="button"
+              aria-describedby="copy-scope"
               title="Lets your agent make changes after you sign in"
               hidden
             >
@@ -111,6 +112,10 @@
             The default server lists {{toolCount}} tools. The read-only setup hides
             <code>vrchat_write</code> and <code>vrchat_delete</code> and blocks changes to VRChat
             through the remaining tools.
+            <a
+              href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md#allow-changes"
+              >How to allow changes</a
+            >
           </p>
           <p>
             <strong>Curated tools</strong> handle common tasks. For example,
@@ -145,7 +150,8 @@
         <details>
           <summary>Which agents can I use?</summary>
           <p>
-            The <a href="llms.txt">setup index</a> has examples for Codex, Claude Code, Claude
+            The <a href="llms.txt">standard setup</a> and
+            <a href="read-only/llms.txt">read-only setup</a> guides cover Codex, Claude Code, Claude
             Desktop, Cursor, Gemini CLI, GitHub Copilot and OpenCode. Other clients can use local
             MCP over stdio. You can also
             <a href="https://github.com/BITRATE-Labs/vrchat-mcp#quick-start"
@@ -162,9 +168,11 @@
             in.
           </p>
           <p>
-            Once you sign in, your agent can take actions like sending an invite. Your VRChat
-            permissions still apply. Choose the read-only instructions to block changes to your
-            account. Both versions keep session cookies in memory and turn off live updates.
+            <span id="copy-scope"
+              >Once you sign in, your agent can take actions like sending an invite.</span
+            >
+            Your VRChat permissions still apply. Choose the read-only instructions to block changes
+            to your account. Both versions keep session cookies in memory and turn off live updates.
           </p>
         </details>
         <details>

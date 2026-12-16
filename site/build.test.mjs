@@ -29,6 +29,7 @@ test('the page offers standard and read-only instructions with and without JavaS
     // WebKit can open local .txt files without a UTF-8 charset.
     assert.doesNotMatch(text, /[^\p{ASCII}]/u);
     assert(html.includes(`href="${prefix}agent.txt"`));
+    assert(html.includes(`href="${prefix}llms.txt"`));
     assert.equal(embedded, text.replaceAll('&', '&amp;').replaceAll('<', '&lt;'));
     assert(text.includes(pkg));
     assert(text.includes(home + prefix + 'llms.txt'));
