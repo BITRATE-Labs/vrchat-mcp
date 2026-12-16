@@ -46,6 +46,17 @@ test('the page offers standard and read-only instructions with and without JavaS
   }
 });
 
+test('the privacy link sits beside the release notes in the footer', async () => {
+  const html = await read('index.html');
+  const header = html.split('<header>')[1].split('</header>')[0];
+  const footer = html.split('<footer>')[1].split('</footer>')[0];
+  assert.doesNotMatch(header, /privacy/i);
+  assert(
+    footer.includes('href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/privacy.md"')
+  );
+  assert(footer.includes('Release notes'));
+});
+
 test('each topic shows the tool names alongside the actions without a toggle', async () => {
   const html = await read('index.html');
   assert.match(html, /<a href="#tools">Tools<\/a>/);

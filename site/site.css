@@ -303,6 +303,10 @@ footer {
   font-size: 0.88rem;
   color: var(--muted);
 }
+footer nav {
+  flex-wrap: wrap;
+  font-size: inherit;
+}
 dialog {
   width: min(39rem, 94%);
   max-height: 90dvh;

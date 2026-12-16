@@ -21,6 +21,7 @@ flowchart LR
   Home[Landing page] --> Copy[Copy Agent Instructions]
   Home --> Limited[Copy read-only version]
   Home --> Tools[What you can do]
+  Home --> Footer[Footer] --> Privacy[Read the privacy notes]
   Tools --> Topic[Open a category]
   Topic --> Actions[Scan related actions and tool names]
   Tools --> Reference[How the MCP tools work]
