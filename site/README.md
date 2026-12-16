@@ -48,6 +48,8 @@ flowchart LR
 
 ## Publish on GitHub Pages
 
+CI and Pages run the [same website checks](../.github/actions/build-site/action.yml) with install scripts disabled. CI packs the build from the current commit. Pages installs the exact version named in the setup instructions from npm. Each package gets its own production dependencies outside the checkout.
+
 1. [Configure Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) to use GitHub Actions and restrict the `github-pages` environment to `main`.
 2. After merging and confirming that the package version on `main` is available on npm, run [Publish website](../.github/workflows/pages.yml) from `main` in GitHub Actions. Before uploading `site/dist`, the workflow compares the catalog with the actual npm package named in the setup instructions. A mismatch stops publication. The tool guide and schema links use the same release tag. A merge alone leaves the live site unchanged.
 3. Visit [the live site](https://bitrate-labs.github.io/vrchat-mcp/) and verify both copied versions. Fetch each setup index and a linked client file, then repeat the signed-out check. If the public address changes, update `home` in the build and its tests.
