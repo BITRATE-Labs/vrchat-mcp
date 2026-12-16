@@ -34,7 +34,6 @@
       </a>
       <nav aria-label="Project">
         <a href="#tools">Tools</a>
-        <a href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/privacy.md">Privacy</a>
         <a href="https://github.com/BITRATE-Labs/vrchat-mcp"
           >GitHub <span aria-hidden="true">↗</span></a
         >
@@ -109,39 +108,29 @@
         <details class="technical">
           <summary>How the MCP tools work</summary>
           <p>
-            The default server lists {{toolCount}} tools. The read-only setup hides
-            <code>vrchat_write</code> and <code>vrchat_delete</code> and blocks changes to VRChat
-            through the remaining tools.
-            <a
-              href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md#allow-changes"
-              >How to allow changes</a
-            >
+            The default server lists {{toolCount}} tools. The read-only setup hides {{hiddenTools}}
+            and blocks changes to VRChat through the remaining tools.
+            <a href="{{release}}/docs/tools-guide.md#allow-changes">How to allow changes</a>
           </p>
           <p>
-            <strong>Curated tools</strong> handle common tasks. For example,
-            <code>vrchat_friends_overview</code> collects your friends list and groups people by
-            status and location.
+            <strong>Curated tools</strong> handle common tasks directly. When you see an arrow, the
+            name on the left is the tool and the name on the right is the operation ID.
+            <strong>Generated tools</strong> cover {{operationCount}} more API operations.
+          </p>
+          {{technicalTools}}
+          <p>
+            <strong>Raw API access</strong> is off by default. The server still checks which
+            operations you can run when you enable it.
+          </p>
+          {{optionalTools}}
+          <p>
+            Operation summaries come from the {{specAuthor}}’s specification, version
+            {{specVersion}} (<a href="vrchatapi-license.txt">{{specLicense}} license</a>).
           </p>
           <p>
-            <strong>Generated tools</strong> cover {{operationCount}} more API operations. Find an
-            operation ID with <code>vrchat_operations</code> and check its inputs with
-            <code>vrchat_operation_details</code>. Pass that ID to <code>vrchat_read</code> for GET,
-            <code>vrchat_write</code> for POST, PUT or PATCH, or <code>vrchat_delete</code>
-            for DELETE.
-          </p>
-          <p>
-            <strong>Raw API access</strong> is off by default. If enabled, <code>vrchat_call</code>
-            takes a known operation ID and its parameters. The server still checks which operations
-            you can run.
-          </p>
-          <p>
-            <a href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md"
-              >Tool guide</a
-            >
+            <a href="{{release}}/docs/tools-guide.md">Tool guide</a>
             ·
-            <a href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools.md"
-              >Full catalog and schemas</a
-            >
+            <a href="{{release}}/docs/tools.md">Full catalog and schemas</a>
           </p>
         </details>
       </section>
@@ -194,9 +183,10 @@
     </main>
     <footer>
       <span>Made by BASIC BIT LLC. Unaffiliated with VRChat Inc.</span>
-      <a href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/CHANGELOG.md"
-        >Release notes · {{version}}</a
-      >
+      <nav aria-label="Footer">
+        <a href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/privacy.md">Privacy</a>
+        <a href="{{release}}/CHANGELOG.md">Release notes · {{version}}</a>
+      </nav>
     </footer>
     <template id="read-only-text">{{readOnlyInstructions}}</template>
     <dialog id="instructions" aria-labelledby="heading">

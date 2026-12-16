@@ -35,8 +35,6 @@ jobs:
       - run: npm run check
       - name: Validate package layout and offline tool discovery
         run: npm run test:package
-      - name: Build website and check client examples
-        run: node site/build.mjs && node --test site/build.test.mjs
       - name: Tool metadata budget
         run: npm run metrics:tool-budget
 
@@ -48,3 +46,18 @@ jobs:
           go install github.com/boyter/scc/v3@v3.6.0
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: npm run metrics:scc && npm run metrics:lizard
+
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+      - name: Build website against the locally packed MCP and check client examples
+        uses: ./.github/actions/build-site
+        with:
+          source: local

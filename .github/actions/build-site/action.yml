@@ -1,0 +1,33 @@
+name: Build and verify the website
+description: Compare the site with an isolated install of the local or published MCP package.
+inputs:
+  source:
+    description: Use local to build and pack this commit, or published for the pinned npm version.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PACKAGE_SOURCE: ${{ inputs.source }}
+      run: |
+        npm ci --ignore-scripts
+        name="$(node -p "require('./package.json').name")"
+        release="$(mktemp -d)"
+        case "$PACKAGE_SOURCE" in
+          local)
+            npm run build
+            tarball="$(npm pack --silent --ignore-scripts --pack-destination "$release")"
+            target="$release/$tarball"
+            ;;
+          published)
+            version="$(node -p "require('./package.json').version")"
+            target="$name@$version"
+            ;;
+          *) echo "Unknown website package source" >&2; exit 1 ;;
+        esac
+
+        # Keep the release outside the checkout so it resolves its own production dependencies.
+        npm install --prefix "$release" --no-save --ignore-scripts --no-audit --no-fund "$target"
+        node site/build.mjs --verify-release "$release/node_modules/$name"
+        node --test site/build.test.mjs

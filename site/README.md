@@ -1,10 +1,14 @@
 # VRChat MCP website
 
-Run `node site/build.mjs` in the repository root and open `site/dist/index.html`. The build needs only Node.js. It reads the package version and Node.js requirement from [package.json](../package.json). Dark mode is the default. The theme button saves your selection in this browser when local storage is available.
+Run `npm ci` in the repository root, then `node site/build.mjs` and open `site/dist/index.html`. The build reads the package version and Node.js requirement from [package.json](../package.json). Dark mode is the default. The theme button saves your selection in this browser when local storage is available.
 
 ## Browse capabilities
 
-The Tools link jumps to native accordions. Open a category to see each action followed by its tool names and API operation IDs. This works without JavaScript. [Topics](topics.mjs) keeps actions that change VRChat data in the `write` list so tests can check them against the [generated catalog](../docs/tools.md). The page combines both lists.
+The Tools link jumps to native accordions. Open a category to see each action, its tool name and, when applicable, the operation ID. Groups, Users and Economy have subheadings based on API resource paths. Actions that span several sections or have no matching path stay at the top. This works without JavaScript.
+
+[The build](catalog.mjs) collects tool names and descriptions from `registerAllTools` with the same settings used in the setup examples. It reads available operations, routers and replacements from `listGeneratedOperations`. It runs offline without starting the server, invoking handlers or using local MCP settings.
+
+[Categories](topics.mjs) use the first tag and display name from the bundled API definition. A dedicated tool inherits the category of the operations it replaces. When there is no unique match, the tool family must match a tag or an explicit alias. Local VRCX tools have no API tag and appear together under VRCX history. Unknown categories and broken mappings fail the build. Add or edit actions in the server definitions only.
 
 ## Connect an agent
 
@@ -17,7 +21,9 @@ flowchart LR
   Home[Landing page] --> Copy[Copy Agent Instructions]
   Home --> Limited[Copy read-only version]
   Home --> Tools[What you can do]
-  Tools --> Topic[Open a topic for actions and tool names]
+  Home --> Footer[Footer] --> Privacy[Read the privacy notes]
+  Tools --> Topic[Open a category]
+  Topic --> Actions[Scan related actions and tool names]
   Tools --> Reference[How the MCP tools work]
   Home --> View[View instructions]
   View --> Copy
@@ -43,6 +49,12 @@ flowchart LR
 
 ## Publish on GitHub Pages
 
+CI and Pages run the [same website checks](../.github/actions/build-site/action.yml) with install scripts disabled. The website job builds and packs the current commit independently. Pages installs the exact version named in the setup instructions from npm. Each package gets its own production dependencies outside the checkout.
+
+The Pages verification job discards its files. Once it passes, a fresh runner checks out the same commit, installs the locked dependencies, builds the website and tests it again. Only this second job uploads the files for deployment.
+
+The checks verify that both setups keep cookies in memory, disable live updates and apply the expected write settings. The comparison covers the directory, descriptions, categories, tool names, routes, counts and registered read-only hints. The site credits the community specification under “How the MCP tools work” and includes its license. The build checks both against the package. Changes to unused API notes have no effect.
+
 1. [Configure Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) to use GitHub Actions and restrict the `github-pages` environment to `main`.
-2. After merging and confirming that the package version on `main` is available on npm, run [Publish website](../.github/workflows/pages.yml) from `main` in GitHub Actions. The workflow publishes only `site/dist`. A merge alone leaves the live site unchanged.
+2. After merging and confirming that the package version on `main` is available on npm, run [Publish website](../.github/workflows/pages.yml) from `main` in GitHub Actions. Before uploading `site/dist`, the workflow compares the catalog with the actual npm package named in the setup instructions. A mismatch stops publication. The tool guide and schema links use the same release tag. A merge alone leaves the live site unchanged.
 3. Visit [the live site](https://bitrate-labs.github.io/vrchat-mcp/) and verify both copied versions. Fetch each setup index and a linked client file, then repeat the signed-out check. If the public address changes, update `home` in the build and its tests.

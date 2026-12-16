@@ -210,18 +210,26 @@ main h2 {
   border-top: 1px solid var(--rule);
   border-bottom: 0;
 }
-.topics ul {
+#tools ul {
   padding-left: 1.25rem;
   margin: 0 0 1.4rem;
 }
-.topics li + li {
-  margin-top: 1rem;
+#tools li {
+  overflow-wrap: anywhere;
 }
-.topics li::marker {
+#tools li + li {
+  margin-top: 0.85rem;
+}
+#tools li::marker {
   color: var(--link);
 }
 .topics details[open] summary {
   color: var(--link);
+}
+.topics h3 {
+  margin-bottom: 0.65rem;
+  font-size: 1rem;
+  color: var(--ink);
 }
 .names {
   display: block;
@@ -294,6 +302,10 @@ footer {
   flex-wrap: wrap;
   font-size: 0.88rem;
   color: var(--muted);
+}
+footer nav {
+  flex-wrap: wrap;
+  font-size: inherit;
 }
 dialog {
   width: min(39rem, 94%);
