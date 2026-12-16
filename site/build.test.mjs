@@ -19,12 +19,15 @@ test('the page offers standard and read-only instructions with and without JavaS
   assert.match(html, /Copy read-only version/);
   assert.match(html, /Just paste into your agent\./);
   assert.match(html, /<footer>[\s\S]*BASIC BIT LLC[\s\S]*<\/footer>/);
-  assert.doesNotMatch(html, /<pre\b|<select\b|VRCHAT_MCP_|\{\{/);
+  assert.doesNotMatch(html, /<pre\b|<select\b|\{\{/);
+  assert.doesNotMatch(html.split('</footer>')[0], /VRCHAT_MCP_/);
   for (const [prefix, embedded] of [
     ['', html.match(/<textarea[^>]*>\r?\n?([\s\S]*?)<\/textarea>/)?.[1]],
     ['read-only/', html.match(/<template id="read-only-text">([\s\S]*?)<\/template>/)?.[1]],
   ]) {
     const text = (await read(prefix + 'agent.txt')).trim();
+    // WebKit can open local .txt files without a UTF-8 charset.
+    assert.doesNotMatch(text, /[^\p{ASCII}]/u);
     assert(html.includes(`href="${prefix}agent.txt"`));
     assert.equal(embedded, text.replaceAll('&', '&amp;').replaceAll('<', '&lt;'));
     assert(text.includes(pkg));
@@ -32,7 +35,10 @@ test('the page offers standard and read-only instructions with and without JavaS
     assert(text.includes('vrchat_system_time'));
     assert(text.includes('Do not sign in'));
     if (prefix) assert.match(text, /Block VRChat writes/);
-    else assert.doesNotMatch(text, /read-only|block VRChat writes/i);
+    else {
+      assert.match(text.split('\n')[0], /can make changes in VRChat/);
+      assert.doesNotMatch(text, /read-only|block VRChat writes/i);
+    }
   }
 });
 
@@ -100,6 +106,13 @@ test('read-only examples disable writes on both platforms', () =>
   }));
 
 async function checkExamples(prefix, expectedEnv) {
+  const request = await read(prefix + 'agent.txt');
+  const assignments = [...request.matchAll(/\b(VRCHAT_MCP_\w+)=(\w+)/g)];
+  assert.deepEqual(
+    Object.fromEntries(assignments.map(([, key, value]) => [key, value])),
+    expectedEnv
+  );
+  assert(request.includes('npx -y ' + pkg));
   const index = await read(prefix + 'llms.txt');
   assert(index.includes(home + '#tools'));
   const ids = [...index.matchAll(/\((https:\/\/[^)]+\/examples\/([a-z-]+)\.md)\)/g)].map(

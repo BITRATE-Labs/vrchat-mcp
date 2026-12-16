@@ -34,7 +34,7 @@ const standard = {
   text: instructions.defaultValue,
   button: copy,
   heading: 'Agent instructions',
-  success: 'Copied. Just paste into your agent.',
+  success: 'Copied. Actions enabled after sign-in.',
 };
 const readOnly = {
   text: document.getElementById('read-only-text').content.textContent,

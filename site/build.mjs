@@ -130,14 +130,17 @@ const render = (text) =>
 const agent = render(await read('agent.txt')).trim();
 
 async function buildSetup(prefix, title, access, env) {
-  const settings = access + ' Keep session cookies in memory and live updates off.';
+  const environment = Object.entries(env)
+    .map(([key, value]) => key + '=' + value)
+    .join(', ');
   const instructions = agent
+    .replace('{{access}}', access)
     .replace('{{setupIndex}}', home + prefix + 'llms.txt')
-    .replace('{{settings}}', settings);
+    .replace('{{environment}}', environment);
   await mkdir(new URL(prefix + 'examples/', out), { recursive: true });
   await write(prefix + 'agent.txt', instructions + '\n');
 
-  const basics = `Use Node.js ${minimumNode} or newer with npx. Add only the vrchat server. Preserve other settings. ${settings}`;
+  const basics = `Use Node.js ${minimumNode} or newer with npx. Add only the vrchat server. Preserve other settings. ${access} Keep session cookies in memory and live updates off.`;
   const check =
     'Call `vrchat_system_time` with no arguments after reconnecting. Expect the current UTC timestamp in `data`. No VRChat login is required.';
   const index = [
@@ -176,7 +179,8 @@ async function buildSetup(prefix, title, access, env) {
     '',
     '## Reference',
     '',
-    '- [Manual read-only setup and troubleshooting](https://github.com/BITRATE-Labs/vrchat-mcp#quick-start)',
+    '- [Configuration](https://github.com/BITRATE-Labs/vrchat-mcp#configuration)',
+    '- [Troubleshooting](https://github.com/BITRATE-Labs/vrchat-mcp#troubleshooting)',
     '- [What you can do](' + home + '#tools)',
     '- [Tool guide](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md)',
     '- [Tool schemas and operation IDs](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools.md)',
@@ -190,7 +194,7 @@ async function buildSetup(prefix, title, access, env) {
 const instructions = await buildSetup(
   '',
   'Standard setup',
-  'Use the default tools, including those that make changes in VRChat.',
+  'Use the default tools, which can make changes in VRChat after I sign in.',
   env
 );
 const readOnlyInstructions = await buildSetup(
