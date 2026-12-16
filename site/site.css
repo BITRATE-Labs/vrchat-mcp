@@ -43,7 +43,6 @@ footer,
 nav,
 .brand,
 .actions,
-.section-head,
 .dialog-head {
   display: flex;
   align-items: center;
@@ -118,12 +117,19 @@ p {
   width: 100%;
   height: auto;
 }
+.setup {
+  display: grid;
+  grid-template-columns: max-content auto;
+  align-items: center;
+  justify-items: start;
+  gap: 0.6rem 1.5rem;
+}
 .actions {
   justify-content: flex-start;
   flex-wrap: wrap;
   gap: 1rem 1.5rem;
 }
-.actions a {
+.setup a {
   font-weight: 600;
   font-size: 0.96rem;
 }
@@ -150,8 +156,23 @@ button:active {
   justify-content: center;
 }
 #status {
-  font-size: 0.94rem;
-  margin-top: 1rem;
+  grid-row: 2;
+  font-size: 0.93rem;
+}
+.secondary {
+  padding: 0.3rem 0;
+  border-radius: 0;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  background: transparent;
+}
+.secondary:hover {
+  background: transparent;
+  color: var(--link);
+  text-decoration-thickness: 2px;
 }
 #theme:not([hidden]) {
   display: grid;
@@ -175,34 +196,12 @@ button:active {
   border-top: 1px solid var(--rule);
   padding-top: 2rem;
 }
-.section-head {
-  flex-wrap: wrap;
-  gap: 0.4rem 1rem;
-}
 main h2 {
   font-size: clamp(1.6rem, 2.6vw, 2rem);
   line-height: 1.25;
 }
-.section-head label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 2.5rem;
-  cursor: pointer;
-  font-size: 0.95rem;
-  color: var(--muted);
-}
-#show-names {
-  margin: 0;
-  width: 1.1rem;
-  height: 1.1rem;
-  accent-color: var(--link);
-  cursor: pointer;
-}
-#tools > p {
-  margin: 0.65rem 0 1.4rem;
-}
 .topics {
+  margin-top: 1.25rem;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 clamp(2rem, 5vw, 5rem);
@@ -212,12 +211,11 @@ main h2 {
   border-bottom: 0;
 }
 .topics ul {
-  color: var(--muted);
   padding-left: 1.25rem;
   margin: 0 0 1.4rem;
 }
 .topics li + li {
-  margin-top: 0.55rem;
+  margin-top: 1rem;
 }
 .topics li::marker {
   color: var(--link);
@@ -225,20 +223,14 @@ main h2 {
 .topics details[open] summary {
   color: var(--link);
 }
-.topics h3 {
-  font-size: 0.95rem;
-  margin: 0 0 0.5rem;
-}
 .names {
-  display: none;
-  font-size: 0.88rem;
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
   margin-top: 0.2rem;
 }
-#tools:has(#show-names:checked) .names {
-  display: block;
-}
 .names code {
-  color: var(--link);
+  color: inherit;
 }
 .technical {
   border-top: 1px solid var(--rule);
@@ -376,9 +368,6 @@ dialog p {
   #tools {
     padding-top: 1.5rem;
   }
-  #tools > p {
-    margin: 0.35rem 0 1rem;
-  }
 }
 @media (max-width: 36rem) {
   .intro {
@@ -404,15 +393,28 @@ dialog p {
     gap: 0.5rem;
   }
 }
-@media (max-width: 30rem) {
+@media (max-width: 30rem), (56rem < width <= 62rem) {
+  .setup {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.85rem;
+    justify-content: center;
+  }
+  .setup a,
+  .setup .secondary {
+    font-size: 0.875rem;
+  }
   #copy,
+  #status {
+    width: 100%;
+    text-align: center;
+  }
+}
+@media (max-width: 30rem) {
   #copy-preview {
     width: 100%;
   }
   .actions {
     justify-content: center;
-  }
-  #status {
-    text-align: center;
   }
 }
