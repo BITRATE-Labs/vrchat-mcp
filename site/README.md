@@ -51,7 +51,7 @@ flowchart LR
 
 CI and Pages run the [same website checks](../.github/actions/build-site/action.yml) with install scripts disabled. The website job builds and packs the current commit independently. Pages installs the exact version named in the setup instructions from npm. Each package gets its own production dependencies outside the checkout.
 
-The checks verify that both setups keep cookies in memory, disable live updates and apply the expected write settings. The comparison covers the directory, descriptions, categories, tool names, routes and counts that appear on the page. Changes to unused API notes have no effect.
+The checks verify that both setups keep cookies in memory, disable live updates and apply the expected write settings. The comparison covers the directory, descriptions, categories, tool names, routes, counts and registered read-only hints. The site credits the community specification under “How the MCP tools work” and includes its license. The build checks both against the package. Changes to unused API notes have no effect.
 
 1. [Configure Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) to use GitHub Actions and restrict the `github-pages` environment to `main`.
 2. After merging and confirming that the package version on `main` is available on npm, run [Publish website](../.github/workflows/pages.yml) from `main` in GitHub Actions. Before uploading `site/dist`, the workflow compares the catalog with the actual npm package named in the setup instructions. A mismatch stops publication. The tool guide and schema links use the same release tag. A merge alone leaves the live site unchanged.

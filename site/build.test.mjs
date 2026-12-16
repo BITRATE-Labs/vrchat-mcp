@@ -57,6 +57,21 @@ test('the privacy link sits beside the release notes in the footer', async () =>
   assert(footer.includes('Release notes'));
 });
 
+test('the operation summaries credit the bundled specification and include its license', async () => {
+  const bundled = (file) => readFile(new URL('../src/generated/' + file, import.meta.url), 'utf8');
+  const { info } = JSON.parse(await bundled('vrchat-openapi.json'));
+  const html = (await read('index.html'))
+    .split('How the MCP tools work</summary>')[1]
+    .split('</details>')[0];
+  assert(html.includes(info.contact.name));
+  assert(html.includes(info.version));
+  assert(html.includes(`href="vrchatapi-license.txt">${info.license.name} license</a>`));
+  assert.equal(
+    await read('vrchatapi-license.txt'),
+    (await bundled('LICENSE.vrchatapi')).replaceAll('\r\n', '\n')
+  );
+});
+
 test('each topic shows the tool names alongside the actions without a toggle', async () => {
   const html = await read('index.html');
   assert.match(html, /<a href="#tools">Tools<\/a>/);
@@ -163,6 +178,20 @@ test('the rendered directory matches the registered tools and the routable opera
   const allNames = new Set([...tools, ...optional].map((t) => t.name));
   for (const [name] of html.matchAll(/\b(?:vrchat|vrcx)_[a-z0-9_]+\b/g))
     assert(allNames.has(name), name);
+});
+
+test('publication checks tool annotations without splitting the directory by access', async () => {
+  const data = structuredClone(await readCatalog());
+  const original = displayCatalog(data);
+  const actions = original.sections.flatMap(([, items]) => items).filter((action) => !action.via);
+  const annotations = new Map(data.tools.map((tool) => [tool.name, tool.readOnlyHint]));
+  for (const action of actions) {
+    assert.equal(typeof action.readOnlyHint, 'boolean', action.name);
+    assert.equal(action.readOnlyHint, annotations.get(action.name));
+  }
+  const tool = data.tools.find((tool) => tool.name === actions[0].name);
+  tool.readOnlyHint = !tool.readOnlyHint;
+  assert.notDeepEqual(displayCatalog(data), original);
 });
 
 test('publication compares visible descriptions and routes while ignoring unused API notes', async () => {

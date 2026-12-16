@@ -36,11 +36,13 @@ function checkSetup(config, allowWrites) {
 async function collectTools(register) {
   const tools = new Map();
   await register({
-    registerTool(name, { description }) {
+    registerTool(name, { description, annotations }) {
       assert(name?.trim(), 'Missing MCP tool name');
       assert(!tools.has(name), 'Duplicate MCP tool: ' + name);
       assert(description?.trim(), 'Missing description for ' + name);
-      tools.set(name, { name, description: description.trim() });
+      const readOnlyHint = annotations?.readOnlyHint;
+      assert.equal(typeof readOnlyHint, 'boolean', 'Missing read-only hint for ' + name);
+      tools.set(name, { name, description: description.trim(), readOnlyHint });
     },
   });
   return tools;
@@ -71,13 +73,24 @@ export async function readCatalog(releaseDir) {
     assert(!result.truncated && result.total === operations.size, 'Incomplete operation catalog');
 
     // The discovery API determines availability, replacements and routing.
-    // Only the category tags come from the bundled operation itself.
+    // The bundled specification supplies category tags and attribution.
     const entries = result.operations.map((op) => {
       const source = raw.paths?.[op.path]?.[op.method.toLowerCase()];
       assert(source, 'Missing bundled API entry for ' + op.operationId);
       return { ...op, tag: source.tags?.[0] };
     });
     assert(Array.isArray(raw.tags), 'Missing bundled API categories');
+    const { contact, version, license } = raw.info;
+    assert(contact?.name && version && license?.name, 'Missing API specification credit');
+    const notice = releaseDir
+      ? resolve(releaseDir, 'src/generated/LICENSE.vrchatapi')
+      : new URL('../src/generated/LICENSE.vrchatapi', import.meta.url);
+    const source = {
+      author: contact.name,
+      version,
+      license: license.name,
+      notice: (await readFile(notice, 'utf8')).replaceAll('\r\n', '\n'),
+    };
     setConfig(readOnlyEnv);
     checkSetup(getConfig(), false);
     const readOnly = await collectTools(registerAllTools);
@@ -92,6 +105,7 @@ export async function readCatalog(releaseDir) {
     const optional = [...withRaw.values()].filter(({ name }) => !tools.has(name));
     assert(optional.length > 0, 'Missing optional raw tools');
     return {
+      source,
       tools: [...tools.values()],
       system,
       operations: entries,
@@ -104,11 +118,11 @@ export async function readCatalog(releaseDir) {
   }
 }
 
-// Compare just what the page displays, including the order of the accordions.
+// Compare the published content and registered read-only hints, including tool order.
 // Changes to API notes and blocked operation reasons don't affect publication.
 export function displayCatalog(catalog) {
   const { topics, ...details } = buildTopics(catalog);
-  return { sections: [...topics], ...details };
+  return { source: catalog.source, sections: [...topics], ...details };
 }
 
 export async function verifyRelease(directory, manifest, expected) {

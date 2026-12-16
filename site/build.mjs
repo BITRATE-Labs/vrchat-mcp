@@ -96,7 +96,7 @@ const catalog = displayCatalog(await readCatalog());
 if (values['verify-release'] !== undefined) {
   await verifyRelease(values['verify-release'], manifest, catalog);
 }
-const { sections, technical, optional, hidden, toolCount, operationCount } = catalog;
+const { sections, technical, optional, hidden, toolCount, operationCount, source } = catalog;
 const escapeHtml = (value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 const code = (name) => '<code>' + escapeHtml(name) + '</code>';
 
@@ -218,9 +218,13 @@ await write(
     .replace('{{hiddenTools}}', () => new Intl.ListFormat('en').format(hidden.map(code)))
     .replace('{{technicalTools}}', () => actionList(technical))
     .replace('{{optionalTools}}', () => actionList(optional))
+    .replace('{{specAuthor}}', () => escapeHtml(source.author))
+    .replace('{{specVersion}}', () => escapeHtml(source.version))
+    .replace('{{specLicense}}', () => escapeHtml(source.license))
     .replace('{{instructions}}', () => escapeHtml(instructions))
     .replace('{{readOnlyInstructions}}', () => escapeHtml(readOnlyInstructions))
 );
+await write('vrchatapi-license.txt', source.notice);
 for (const file of ['site.css', 'setup.js', 'logo.svg', 'portal.svg']) {
   await copyFile(new URL(file, root), new URL(file, out));
 }
