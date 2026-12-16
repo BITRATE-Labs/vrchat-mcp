@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { topics } from './topics.mjs';
+import { readCatalog } from './catalog.mjs';
+import { buildTopics } from './topics.mjs';
 
 const read = (file) => readFile(new URL('./dist/' + file, import.meta.url), 'utf8');
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -49,51 +50,189 @@ test('each topic shows the tool names alongside the actions without a toggle', a
   assert.match(html, /<section id="tools"/);
   assert.doesNotMatch(html, /Show tool names|type="checkbox"|With changes enabled/);
   assert.match(await read('site.css'), /\.names\s*\{\s*display: block/);
-  assert.match(html, /<summary>Friends &amp; people<\/summary>/);
-  assert.match(html, /<summary>Groups &amp; members<\/summary>/);
   assert.match(html, /<summary>How the MCP tools work<\/summary>/);
-  assert.match(html, /<code>vrchat_read<\/code> → <code>getMutuals<\/code>/);
-  assert.match(html, /<code>vrchat_write<\/code> → <code>acceptFriendRequest<\/code>/);
-  assert.match(html, /<code>vrchat_delete<\/code> → <code>unfriend<\/code>/);
 });
 
-test('topics cover the catalog once and distinguish actions that require writes', async () => {
-  const html = await read('index.html');
-  const catalog = await readFile(new URL('../docs/tools.md', import.meta.url), 'utf8');
-  const technical = html.split('<details class="technical">')[1].split('</details>')[0];
-  const directory = html.split('<div class="topics">')[1].split('<details class="technical">')[0];
-  const helpers = ['vrchat_operations', 'vrchat_operation_details', 'vrchat_call'];
-  const routers = ['vrchat_read', 'vrchat_write', 'vrchat_delete'];
-  for (const name of [...helpers, ...routers]) assert(technical.includes(`<code>${name}</code>`));
-  const tools = [...catalog.matchAll(/^### (\w+)\r?\n(.+)$/gm)];
-  const operations = [...catalog.matchAll(/^- `(\w+)` via `(\w+)` /gm)];
-  assert(technical.includes(`lists ${tools.length - 1 + routers.length} tools`));
-  assert(technical.includes(`${operations.length} more API operations`));
-
-  // Sign-in and cache management work locally even in read-only mode.
-  const local = ['vrchat_cache_invalidate', 'vrchat_auth_begin', 'vrchat_auth_logout'];
-  const expected = [];
-  for (const [, name, description] of tools) {
-    if (!helpers.includes(name))
-      expected.push([name, description.includes('(write') && !local.includes(name)]);
+test('tool references and release notes stay on the version in the instructions', async () => {
+  const release = 'https://github.com/BITRATE-Labs/vrchat-mcp/blob/v' + manifest.version;
+  for (const file of ['index.html', 'llms.txt', 'read-only/llms.txt']) {
+    const text = await read(file);
+    for (const doc of ['tools-guide.md', 'tools.md']) {
+      assert(text.includes(release + '/docs/' + doc), file + ' -> ' + doc);
+    }
+    assert(!text.includes('/blob/main/docs/tools'));
   }
-  for (const [, id, router] of operations) expected.push([id, router !== 'vrchat_read']);
-  const actual = [];
-  const rows = [...directory.matchAll(/<li>[^<]+<span class="names">(.+?)<\/span><\/li>/g)];
-  let row = 0;
-  for (const { read, write = [] } of topics) {
-    for (const actions of [read, write]) {
-      for (const [label, ids] of actions) {
-        const names = [...rows[row++][1].matchAll(/<code>(\w+)<\/code>/g)]
-          .map(([, name]) => name)
-          .filter((name) => !routers.includes(name));
-        assert.deepEqual(names.sort(), ids.split(' ').sort(), label);
-        for (const name of names) actual.push([name, actions === write]);
+  assert((await read('index.html')).includes(release + '/CHANGELOG.md'));
+});
+
+test('the catalog uses the site setup even with local overrides and restores them', async (t) => {
+  const vars = {
+    VRCHAT_MCP_CONFIG_FILE: 'does-not-exist.json',
+    VRCHAT_MCP_ALLOW_WRITES: 'false',
+    VRCHAT_MCP_ENABLE_RAW_CALL: 'true',
+    VRCHAT_MCP_DISABLE_GENERATED_READ_TOOLS: 'true',
+  };
+  for (const [key, value] of Object.entries(vars)) {
+    const original = process.env[key];
+    t.after(() => {
+      if (original === undefined) delete process.env[key];
+      else process.env[key] = original;
+    });
+    process.env[key] = value;
+  }
+  const { tools, optional, hidden } = await readCatalog();
+  assert(tools.some((t) => t.name === 'vrchat_read'));
+  assert(optional.some((t) => t.name === 'vrchat_call'));
+  assert(hidden.includes('vrchat_write'));
+  for (const [key, value] of Object.entries(vars)) assert.equal(process.env[key], value);
+});
+
+test('the rendered directory matches the registered tools and the routable operations exactly once', async () => {
+  const html = await read('index.html');
+  const catalog = await readCatalog();
+  const { tools, operations, tags, optional, hidden } = catalog;
+  const { topics } = buildTopics(catalog);
+  const categories = new Map();
+  for (const [title, actions] of topics) {
+    for (const action of actions) if (!action.via) categories.set(action.name, title);
+  }
+  const available = operations.filter((op) => op.generatedToolStatus === 'available');
+  const labels = new Map(tags.map((t) => [t.name, t['x-displayName'] || t.name]));
+  const decode = (text) => text.replaceAll('&lt;', '<').replaceAll('&amp;', '&');
+  const directory = html.split('<section id="tools"')[1].split('</section>')[0];
+  const actualTools = [];
+  const actualOperations = [];
+  const titles = [];
+  for (const [, title, body] of directory.matchAll(
+    /<summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g
+  )) {
+    titles.push(decode(title));
+    for (const [, description, names] of body.matchAll(
+      /<li>([^<]+)<span class="names">(.+?)<\/span><\/li>/g
+    )) {
+      const ids = [...names.matchAll(/<code>([^<]+)<\/code>/g)].map(([, id]) => decode(id));
+      if (ids.length === 1) actualTools.push([ids[0], decode(description), decode(title)]);
+      else {
+        assert.equal(ids.length, 2);
+        actualOperations.push([ids[1], ids[0], decode(description), decode(title)]);
       }
     }
   }
-  assert.equal(row, rows.length);
-  assert.deepEqual(actual.sort(), expected.sort());
+  const technical = 'How the MCP tools work';
+  assert.deepEqual(titles, [...topics.keys(), technical]);
+  assert.deepEqual(
+    actualTools.sort(),
+    [...tools, ...optional]
+      .map((t) => [t.name, t.description, categories.get(t.name) ?? technical])
+      .sort()
+  );
+  assert.deepEqual(
+    actualOperations.sort(),
+    available
+      .map((op) => [op.operationId, op.generatedToolName, op.summary.trim(), labels.get(op.tag)])
+      .sort()
+  );
+  assert(directory.includes(`lists ${tools.length} tools`));
+  assert(directory.includes(`${available.length} more API operations`));
+  const readOnly = directory.split('The read-only setup hides ')[1].split('and blocks changes')[0];
+  assert.deepEqual(
+    [...readOnly.matchAll(/<code>([^<]+)<\/code>/g)].map(([, id]) => id),
+    hidden
+  );
+  const allNames = new Set([...tools, ...optional].map((t) => t.name));
+  for (const [name] of html.matchAll(/\b(?:vrchat|vrcx)_[a-z0-9_]+\b/g))
+    assert(allNames.has(name), name);
+});
+
+test('new categories, replacements and metadata changes flow through without a site entry', () => {
+  const tag = { name: 'new', 'x-displayName': 'New category' };
+  const tools = [
+    { name: 'vrchat_custom', description: 'A dedicated action' },
+    { name: 'vrchat_read' },
+  ];
+  const op = {
+    tag: 'new',
+    operationId: 'newLookup',
+    generatedToolStatus: 'available',
+    generatedToolName: 'vrchat_read',
+    summary: 'Look up a thing',
+  };
+  const replacement = {
+    ...op,
+    operationId: 'lookup',
+    generatedToolStatus: 'curated_replacement',
+    curatedToolName: 'vrchat_custom',
+  };
+  const blocked = { ...op, operationId: 'blocked', generatedToolStatus: 'blocked_by_policy' };
+  const catalog = { tools, tags: [tag], operations: [op, replacement, blocked] };
+  const { topics } = buildTopics(catalog);
+  assert.deepEqual([...topics.keys()], ['New category']);
+  assert.deepEqual(
+    topics.get('New category').map((t) => t.name),
+    ['vrchat_custom', 'newLookup']
+  );
+  tag['x-displayName'] = 'Renamed';
+  tools[0].name = replacement.curatedToolName = 'vrchat_updated';
+  op.operationId = 'newOperation';
+  op.summary = 'Updated summary';
+  tools[0].description = 'Updated action';
+  assert.deepEqual(
+    buildTopics(catalog)
+      .topics.get('Renamed')
+      .map((t) => [t.name, t.description]),
+    [
+      ['vrchat_updated', 'Updated action'],
+      ['newOperation', 'Updated summary'],
+    ]
+  );
+});
+
+test('a family follows the API label unless the tool has a direct replacement tag', () => {
+  const tags = [{ name: 'calendar', 'x-displayName': 'Event calendar' }, { name: 'groups' }];
+  const tools = [{ name: 'vrchat_group_events_upcoming' }, { name: 'vrchat_group_members' }];
+  const operations = [];
+  const catalog = { tags, tools, operations };
+  assert.deepEqual([...buildTopics(catalog).topics.keys()], ['Event calendar', 'groups']);
+  operations.push({
+    tag: 'groups',
+    operationId: 'futureOperation',
+    generatedToolStatus: 'curated_replacement',
+    curatedToolName: tools[0].name,
+  });
+  assert.deepEqual([...buildTopics(catalog).topics.keys()], ['groups']);
+});
+
+test('the build refuses uncategorized entries and broken operation mappings', () => {
+  const tools = [{ name: 'vrchat_read' }];
+  const op = {
+    tag: 'friends',
+    operationId: 'lookup',
+    generatedToolStatus: 'available',
+    generatedToolName: 'vrchat_read',
+    summary: 'Look up a friend',
+  };
+  const create = (overrides = {}) =>
+    buildTopics({ tools, tags: [{ name: 'friends' }], operations: [op], ...overrides });
+  assert.throws(() => create({ tools: [...tools, { name: 'vrchat_unknown_action' }] }), /category/);
+  assert.throws(() => create({ tags: [] }), /category/);
+  assert.throws(() => create({ tags: [{ name: 'a' }, { name: 'a' }] }), /Duplicate API category/);
+  assert.throws(() => create({ tools: [] }), /router/);
+  assert.throws(() => create({ operations: [{ ...op, operationId: '' }] }), /operation ID/);
+  assert.throws(
+    () => create({ operations: [{ ...op, generatedToolStatus: 'curated_replacement' }] }),
+    /replacement/
+  );
+  assert.throws(() => create({ operations: [op, op] }), /Duplicate operation/);
+  assert.throws(() => create({ operations: [{ ...op, summary: '' }] }), /summary/);
+  assert.throws(
+    () =>
+      create({
+        operations: [
+          { ...op, generatedToolStatus: 'curated_replacement', curatedToolName: 'missing' },
+        ],
+      }),
+    /replacement/
+  );
 });
 
 test('standard examples keep the default tools on both platforms', () =>

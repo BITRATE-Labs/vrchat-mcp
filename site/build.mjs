@@ -1,5 +1,7 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { topics } from './topics.mjs';
+import { parseArgs } from 'node:util';
+import { readCatalog, readOnlyEnv, standardEnv, verifyRelease } from './catalog.mjs';
+import { buildTopics } from './topics.mjs';
 
 const root = new URL('./', import.meta.url);
 const out = new URL('dist/', root);
@@ -9,10 +11,7 @@ const manifest = JSON.parse(await read('../package.json'));
 const minimumNode = manifest.engines.node.replace(/^>=/, '');
 const pkg = manifest.name + '@' + manifest.version;
 const home = 'https://bitrate-labs.github.io/vrchat-mcp/';
-const env = {
-  VRCHAT_MCP_COOKIE_STORE: 'memory',
-  VRCHAT_MCP_PIPELINE_ENABLED: 'false',
-};
+const release = 'https://github.com/BITRATE-Labs/vrchat-mcp/blob/v' + manifest.version;
 
 const clients = {
   codex: [
@@ -87,36 +86,32 @@ function example(client, windows, env) {
   return JSON.stringify(client === 'claude-code' ? vrchat : { mcpServers: { vrchat } }, null, 2);
 }
 
-const catalog = await read('../docs/tools.md');
-const namedTools = [...catalog.matchAll(/^### (\w+)$/gm)]
-  .map(([, name]) => name)
-  .filter((name) => name !== 'vrchat_call');
-const operations = new Map(
-  [...catalog.matchAll(/^- `(\w+)` via `(\w+)` /gm)].map(([, id, tool]) => [id, tool])
-);
-const toolCount = namedTools.length + new Set(operations.values()).size;
+const { values } = parseArgs({ options: { 'verify-release': { type: 'string' } } });
+const catalog = await readCatalog();
+if (values['verify-release'] !== undefined) {
+  await verifyRelease(values['verify-release'], manifest, catalog);
+}
+const { topics, technical, optional, hidden, toolCount, operationCount } = buildTopics(catalog);
 const escapeHtml = (value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+const code = (name) => '<code>' + escapeHtml(name) + '</code>';
 
 function actionList(actions) {
-  const items = actions.map(([action, ids]) => {
-    const groups = Map.groupBy(ids.split(' '), (id) => operations.get(id));
-    const names = [...groups].map(([tool, group]) => {
-      const via = tool ? `<code>${tool}</code> → ` : '';
-      return via + group.map((id) => `<code>${escapeHtml(id)}</code>`).join(', ');
-    });
-    return `<li>${escapeHtml(action)}<span class="names">${names.join('<br>')}</span></li>`;
+  const items = actions.map(({ description, name, via }) => {
+    const names = via ? code(via) + ' → ' + code(name) : code(name);
+    return `<li>${escapeHtml(description)}<span class="names">${names}</span></li>`;
   });
   return '<ul>' + items.join('\n') + '</ul>';
 }
 
-function topic({ title, read, write = [] }) {
+function topic([title, actions]) {
   return `<details><summary>${escapeHtml(title)}</summary>
-    ${actionList([...read, ...write])}</details>`;
+    ${actionList(actions)}</details>`;
 }
 
 // Keep each column independent so opening a topic doesn't move its neighbor.
-const middle = Math.ceil(topics.length / 2);
-const directory = [topics.slice(0, middle), topics.slice(middle)]
+const sections = [...topics];
+const middle = Math.ceil(sections.length / 2);
+const directory = [sections.slice(0, middle), sections.slice(middle)]
   .map((column) => '<div>' + column.map(topic).join('\n') + '</div>')
   .join('\n');
 
@@ -124,6 +119,7 @@ const render = (text) =>
   text
     .replaceAll('{{package}}', pkg)
     .replaceAll('{{home}}', home)
+    .replaceAll('{{release}}', release)
     .replaceAll('{{version}}', manifest.version)
     .replaceAll('{{minimumNode}}', minimumNode);
 
@@ -182,8 +178,8 @@ async function buildSetup(prefix, title, access, env) {
     '- [Configuration](https://github.com/BITRATE-Labs/vrchat-mcp#configuration)',
     '- [Troubleshooting](https://github.com/BITRATE-Labs/vrchat-mcp#troubleshooting)',
     '- [What you can do](' + home + '#tools)',
-    '- [Tool guide](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md)',
-    '- [Tool schemas and operation IDs](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools.md)',
+    '- [Tool guide](' + release + '/docs/tools-guide.md)',
+    '- [Tool schemas and operation IDs](' + release + '/docs/tools.md)',
     '- [Privacy](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/privacy.md)',
     ''
   );
@@ -195,13 +191,13 @@ const instructions = await buildSetup(
   '',
   'Standard setup',
   'Use the default tools, which can make changes in VRChat after I sign in.',
-  env
+  standardEnv
 );
 const readOnlyInstructions = await buildSetup(
   'read-only/',
   'Read-only setup',
   'Set up read-only access. Block VRChat writes and hide the generated write and delete tools.',
-  { ...env, VRCHAT_MCP_ALLOW_WRITES: 'false', VRCHAT_MCP_DISABLE_GENERATED_WRITE_TOOLS: 'true' }
+  readOnlyEnv
 );
 
 await write(
@@ -209,7 +205,10 @@ await write(
   render(await read('index.html'))
     .replace('{{topics}}', () => directory)
     .replace('{{toolCount}}', String(toolCount))
-    .replace('{{operationCount}}', String(operations.size))
+    .replace('{{operationCount}}', String(operationCount))
+    .replace('{{hiddenTools}}', () => new Intl.ListFormat('en').format(hidden.map(code)))
+    .replace('{{technicalTools}}', () => actionList(technical))
+    .replace('{{optionalTools}}', () => actionList(optional))
     .replace('{{instructions}}', () => escapeHtml(instructions))
     .replace('{{readOnlyInstructions}}', () => escapeHtml(readOnlyInstructions))
 );

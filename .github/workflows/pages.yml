@@ -22,11 +22,15 @@ jobs:
         with:
           node-version: 24.15.0
           package-manager-cache: false
-      - run: node site/build.mjs && node --test site/build.test.mjs
-      - name: Check that the pinned package is published
+      - run: npm ci --ignore-scripts
+      - name: Build the site and verify the catalog against the pinned npm package
         run: |
           package="$(node -p "const p = require('./package.json'); p.name + '@' + p.version")"
-          test "$(npm view "$package" version --prefer-online)" = "$(node -p "require('./package.json').version")"
+          mkdir .tmp-site-release
+          npm pack "$package" --ignore-scripts --pack-destination .tmp-site-release
+          tar -xzf .tmp-site-release/*.tgz -C .tmp-site-release
+          node site/build.mjs --verify-release .tmp-site-release/package
+          node --test site/build.test.mjs
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site/dist
