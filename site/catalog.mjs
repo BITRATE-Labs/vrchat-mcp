@@ -72,10 +72,12 @@ export async function readCatalog(releaseDir) {
 
     // The discovery API determines availability, replacements and routing.
     // Only the category tags come from the bundled operation itself.
-    const entries = result.operations.map((op) => ({
-      ...op,
-      tag: raw.paths[op.path][op.method.toLowerCase()].tags?.[0],
-    }));
+    const entries = result.operations.map((op) => {
+      const source = raw.paths?.[op.path]?.[op.method.toLowerCase()];
+      assert(source, 'Missing bundled API entry for ' + op.operationId);
+      return { ...op, tag: source.tags?.[0] };
+    });
+    assert(Array.isArray(raw.tags), 'Missing bundled API categories');
     setConfig(readOnlyEnv);
     checkSetup(getConfig(), false);
     const readOnly = await collectTools(registerAllTools);
@@ -113,6 +115,11 @@ export async function verifyRelease(directory, manifest, expected) {
   const pkg = JSON.parse(await readFile(resolve(directory, 'package.json'), 'utf8'));
   assert.equal(pkg.name, manifest.name);
   assert.equal(pkg.version, manifest.version);
+  assert.equal(
+    pkg.engines?.node,
+    manifest.engines.node,
+    'Node.js requirement differs from the release'
+  );
   assert.deepEqual(
     displayCatalog(await readCatalog(directory)),
     expected,

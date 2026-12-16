@@ -7,6 +7,7 @@ import { buildTopics } from './topics.mjs';
 const read = (file) => readFile(new URL('./dist/' + file, import.meta.url), 'utf8');
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 const pkg = manifest.name + '@' + manifest.version;
+const minimumNode = manifest.engines.node.replace(/^>=/, '');
 const home = 'https://bitrate-labs.github.io/vrchat-mcp/';
 const standardEnv = {
   VRCHAT_MCP_COOKIE_STORE: 'memory',
@@ -33,6 +34,7 @@ test('the page offers standard and read-only instructions with and without JavaS
     assert(html.includes(`href="${prefix}llms.txt"`));
     assert.equal(embedded, text.replaceAll('&', '&amp;').replaceAll('<', '&lt;'));
     assert(text.includes(pkg));
+    assert(text.includes('Node.js ' + minimumNode + ' or newer'));
     assert(text.includes(home + prefix + 'llms.txt'));
     assert(text.includes('vrchat_system_time'));
     assert(text.includes('Do not sign in'));
@@ -57,6 +59,7 @@ test('tool references and release notes stay on the version in the instructions'
   const release = 'https://github.com/BITRATE-Labs/vrchat-mcp/blob/v' + manifest.version;
   for (const file of ['index.html', 'llms.txt', 'read-only/llms.txt']) {
     const text = await read(file);
+    assert(text.includes('Node.js ' + minimumNode + ' or newer'), file);
     for (const doc of ['tools-guide.md', 'tools.md']) {
       assert(text.includes(release + '/docs/' + doc), file + ' -> ' + doc);
     }
@@ -365,6 +368,7 @@ async function checkExamples(prefix, expectedEnv) {
   ]);
   for (const id of ids) {
     const page = await read(prefix + 'examples/' + id + '.md');
+    assert(page.includes('Node.js ' + minimumNode + ' or newer'), id);
     const blocks = [...page.matchAll(/```(?:toml|json)\n([\s\S]+?)\n```/g)].map((m) => m[1]);
     assert.equal(blocks.length, 2, id);
     for (const [i, block] of blocks.entries()) {
