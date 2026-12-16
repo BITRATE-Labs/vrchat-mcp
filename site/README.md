@@ -4,7 +4,7 @@ Run `npm ci` in the repository root, then `node site/build.mjs` and open `site/d
 
 ## Browse capabilities
 
-The Tools link jumps to native accordions. Open a category to see each action, its tool name and, when applicable, the operation ID. This works without JavaScript.
+The Tools link jumps to native accordions. Open a category to see each action, its tool name and, when applicable, the operation ID. Groups, Users and Economy have subheadings based on API resource paths. Actions that span several sections or have no matching path stay at the top. This works without JavaScript.
 
 [The build](catalog.mjs) collects tool names and descriptions from `registerAllTools` with the same settings used in the setup examples. It reads available operations, routers and replacements from `listGeneratedOperations`. It runs offline without starting the server, invoking handlers or using local MCP settings.
 
@@ -21,7 +21,8 @@ flowchart LR
   Home[Landing page] --> Copy[Copy Agent Instructions]
   Home --> Limited[Copy read-only version]
   Home --> Tools[What you can do]
-  Tools --> Topic[Open a topic for actions and tool names]
+  Tools --> Topic[Open a category]
+  Topic --> Actions[Scan related actions and tool names]
   Tools --> Reference[How the MCP tools work]
   Home --> View[View instructions]
   View --> Copy

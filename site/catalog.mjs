@@ -26,14 +26,11 @@ function setConfig(settings) {
 async function collectTools(register) {
   const tools = new Map();
   await register({
-    registerTool(name, { description, annotations }) {
+    registerTool(name, { description }) {
+      assert(name?.trim(), 'Missing MCP tool name');
       assert(!tools.has(name), 'Duplicate MCP tool: ' + name);
       assert(description?.trim(), 'Missing description for ' + name);
-      tools.set(name, {
-        name,
-        description: description.trim(),
-        readOnly: annotations?.readOnlyHint,
-      });
+      tools.set(name, { name, description: description.trim() });
     },
   });
   return tools;

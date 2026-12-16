@@ -104,8 +104,13 @@ function actionList(actions) {
 }
 
 function topic([title, actions]) {
+  const groups = Map.groupBy(actions, (action) => action.heading);
+  const blocks = groups.has(undefined) ? [actionList(groups.get(undefined))] : [];
+  for (const [heading, items] of groups) {
+    if (heading) blocks.push('<h3>' + escapeHtml(heading) + '</h3>', actionList(items));
+  }
   return `<details><summary>${escapeHtml(title)}</summary>
-    ${actionList(actions)}</details>`;
+    ${blocks.join('\n')}</details>`;
 }
 
 // Keep each column independent so opening a topic doesn't move its neighbor.

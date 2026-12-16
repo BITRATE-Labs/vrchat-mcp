@@ -120,6 +120,13 @@ test('the rendered directory matches the registered tools and the routable opera
   }
   const technical = 'How the MCP tools work';
   assert.deepEqual(titles, [...topics.keys(), technical]);
+  const headings = [...directory.matchAll(/<h3>([^<]+)<\/h3>/g)].map(([, title]) => decode(title));
+  assert.deepEqual(
+    headings,
+    [...topics.values()].flatMap((actions) => [
+      ...new Set(actions.map((action) => action.heading).filter(Boolean)),
+    ])
+  );
   assert.deepEqual(
     actualTools.sort(),
     [...tools, ...optional]
@@ -163,7 +170,12 @@ test('new categories, replacements and metadata changes flow through without a s
     generatedToolStatus: 'curated_replacement',
     curatedToolName: 'vrchat_custom',
   };
-  const blocked = { ...op, operationId: 'blocked', generatedToolStatus: 'blocked_by_policy' };
+  const blocked = {
+    ...replacement,
+    tag: 'unrelated',
+    operationId: 'blocked',
+    generatedToolStatus: 'blocked_by_policy',
+  };
   const catalog = { tools, tags: [tag], operations: [op, replacement, blocked] };
   const { topics } = buildTopics(catalog);
   assert.deepEqual([...topics.keys()], ['New category']);
@@ -200,6 +212,51 @@ test('a family follows the API label unless the tool has a direct replacement ta
     curatedToolName: tools[0].name,
   });
   assert.deepEqual([...buildTopics(catalog).topics.keys()], ['groups']);
+});
+
+test('related paths share a heading without hiding new resources or repeating a tool', () => {
+  const tools = [{ name: 'vrchat_read' }, { name: 'vrchat_group_example' }];
+  const op = {
+    tag: 'groups',
+    generatedToolStatus: 'available',
+    generatedToolName: 'vrchat_read',
+    summary: 'Look up a resource',
+  };
+  const gallery = { ...op, operationId: 'inspect', path: '/groups/{id}/galleries/{imageId}' };
+  const replacement = {
+    ...gallery,
+    operationId: 'createImage',
+    generatedToolStatus: 'curated_replacement',
+    curatedToolName: tools[1].name,
+  };
+  const catalog = {
+    tools,
+    tags: [{ name: 'groups' }],
+    operations: [
+      gallery,
+      replacement,
+      { ...op, operationId: 'other', path: '/groups/{id}/newResource' },
+    ],
+  };
+  const actions = () => buildTopics(catalog).topics.get('groups');
+  const [dedicated, routed, other] = actions();
+  assert(dedicated.heading);
+  assert.equal(dedicated.heading, routed.heading);
+  assert.equal(other.heading, undefined);
+  catalog.operations.push({
+    ...replacement,
+    operationId: 'blockedPost',
+    path: '/groups/{id}/posts',
+    generatedToolStatus: 'blocked_by_policy',
+  });
+  assert.deepEqual(actions(), [dedicated, routed, other]);
+  catalog.operations.push({
+    ...replacement,
+    operationId: 'createPost',
+    path: '/groups/{id}/posts',
+  });
+  assert.equal(actions().length, 3);
+  assert.equal(actions()[0].heading, undefined);
 });
 
 test('the build refuses uncategorized entries and broken operation mappings', () => {
