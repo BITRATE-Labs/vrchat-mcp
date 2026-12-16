@@ -8,7 +8,7 @@
       name="description"
       content="Connect your agent to VRChat from your own computer. Copy setup instructions and test the connection without signing in."
     />
-    <link rel="canonical" href="https://vrchatmcp.basicbit.net/" />
+    <link rel="canonical" href="{{home}}" />
     <link rel="icon" href="logo.svg" type="image/svg+xml" />
     <script>
       try {
@@ -66,11 +66,17 @@
         <div>
           <h1 id="title">VRChat MCP</h1>
           <p class="lead">
-            Ask your agent to check who’s online, find a world to visit or look up your next
-            group event.
+            Ask your agent to check who’s online, find a world to visit or look up your next group
+            event.
           </p>
-          <div class="actions">
-            <button id="copy" type="button" hidden>
+          <div class="setup">
+            <button
+              id="copy"
+              type="button"
+              aria-describedby="copy-scope"
+              title="Lets your agent make changes after you sign in"
+              hidden
+            >
               <svg
                 viewBox="0 0 24 24"
                 width="19"
@@ -87,24 +93,18 @@
               </svg>
               <span>Copy Agent Instructions</span>
             </button>
+            <p id="status" role="status" hidden>Just paste into your agent.</p>
             <a id="preview" href="agent.txt">View instructions</a>
+            <button id="copy-read-only" class="secondary" type="button" hidden>
+              Copy read-only version
+            </button>
+            <a id="read-only-link" href="read-only/agent.txt">Read-only instructions</a>
           </div>
-          <p id="status" role="status">Paste into your agent for read-only setup.</p>
         </div>
         <img class="art" src="portal.svg" alt="" width="520" height="410" />
       </section>
       <section id="tools" aria-labelledby="capabilities">
-        <div class="section-head">
-          <h2 id="capabilities">What you can do</h2>
-          <label><input id="show-names" type="checkbox" /> Show tool names</label>
-        </div>
-        <p>
-          The setup above starts read-only. Your VRChat permissions still apply.
-          <a
-            href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md#allow-changes"
-            >How to allow changes</a
-          >
-        </p>
+        <h2 id="capabilities">What you can do</h2>
         <div class="topics">{{topics}}</div>
         <details class="technical">
           <summary>How the MCP tools work</summary>
@@ -112,6 +112,10 @@
             The default server lists {{toolCount}} tools. The read-only setup hides
             <code>vrchat_write</code> and <code>vrchat_delete</code> and blocks changes to VRChat
             through the remaining tools.
+            <a
+              href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md#allow-changes"
+              >How to allow changes</a
+            >
           </p>
           <p>
             <strong>Curated tools</strong> handle common tasks. For example,
@@ -146,10 +150,13 @@
         <details>
           <summary>Which agents can I use?</summary>
           <p>
-            The <a href="llms.txt">setup index</a> has examples for Codex, Claude Code, Claude
+            The <a href="llms.txt">standard setup</a> and
+            <a href="read-only/llms.txt">read-only setup</a> guides cover Codex, Claude Code, Claude
             Desktop, Cursor, Gemini CLI, GitHub Copilot and OpenCode. Other clients can use local
             MCP over stdio. You can also
-            <a href="https://github.com/BITRATE-Labs/vrchat-mcp#quick-start">set it up manually</a>.
+            <a href="https://github.com/BITRATE-Labs/vrchat-mcp#quick-start"
+              >set up read-only access manually</a
+            >.
           </p>
         </details>
         <details>
@@ -161,8 +168,11 @@
             in.
           </p>
           <p>
-            These instructions disable VRChat API writes and live updates. They keep session cookies
-            in memory. The package defaults allow writes and save sessions.
+            <span id="copy-scope"
+              >Once you sign in, your agent can take actions like sending an invite.</span
+            >
+            Your VRChat permissions still apply. Choose the read-only instructions to block changes
+            to your account. Both versions keep session cookies in memory and turn off live updates.
           </p>
         </details>
         <details>
@@ -183,11 +193,12 @@
       </section>
     </main>
     <footer>
-      <span>Unofficial project. Unaffiliated with VRChat Inc.</span>
+      <span>Made by BASIC BIT LLC. Unaffiliated with VRChat Inc.</span>
       <a href="https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/CHANGELOG.md"
         >Release notes · {{version}}</a
       >
     </footer>
+    <template id="read-only-text">{{readOnlyInstructions}}</template>
     <dialog id="instructions" aria-labelledby="heading">
       <div class="dialog-head">
         <h2 id="heading">Agent instructions</h2>
@@ -195,8 +206,11 @@
       </div>
       <textarea id="text" aria-label="Setup instructions" readonly spellcheck="false">
 {{instructions}}</textarea>
-      <p role="status" id="help">Paste these into the agent that manages your MCP setup.</p>
-      <button type="button" id="copy-preview">Copy Agent Instructions</button>
+      <p role="status" id="help">Just paste into your agent.</p>
+      <div class="actions">
+        <button type="button" id="copy-preview">Copy Agent Instructions</button>
+        <button type="button" id="other-version" class="secondary">View read-only version</button>
+      </div>
     </dialog>
   </body>
 </html>

@@ -1,8 +1,9 @@
-Set up {{package}} as a local stdio MCP server named vrchat for the agent I use on this computer.
+Set up {{package}} as a local stdio MCP server named vrchat. {{access}}
 
 1. Identify the client and operating system. If the target is unclear, ask me. Check that Node.js {{minimumNode}} or newer and npx are available.
-2. Read https://vrchatmcp.basicbit.net/llms.txt and follow the link to the matching setup example. If you cannot reach it, use https://github.com/BITRATE-Labs/vrchat-mcp#quick-start.
-3. Merge the vrchat entry into my existing client settings. Preserve other servers. Start read-only with in-memory cookies, generated writes disabled and live updates off. If I already have a conflicting setup, show me the difference before changing it.
-4. Tell me if a restart is needed. Once connected, call vrchat_system_time with no arguments and confirm the UTC timestamp in data. If you cannot run the check, say what I need to do.
+2. Use {{setupIndex}} to find the example for my client. If the example is unavailable, use npx -y {{package}} as the launch command.
+3. Set {{environment}} as environment variables for this server only. Stop if you cannot apply all of these settings.
+4. Add only the vrchat entry. Preserve my other servers and client approvals. If an existing entry conflicts, show me the difference and ask before changing it.
+5. Tell me if a restart is needed. Once connected, call vrchat_system_time with no arguments and confirm the UTC timestamp in data. If you cannot run the check, say what I need to do.
 
 Stop after the connection check. Do not sign in, read personal data or ask for login details.

@@ -8,10 +8,8 @@ const write = (file, text) => writeFile(new URL(file, out), text);
 const manifest = JSON.parse(await read('../package.json'));
 const minimumNode = manifest.engines.node.replace(/^>=/, '');
 const pkg = manifest.name + '@' + manifest.version;
-const home = 'https://vrchatmcp.basicbit.net/';
+const home = 'https://bitrate-labs.github.io/vrchat-mcp/';
 const env = {
-  VRCHAT_MCP_ALLOW_WRITES: 'false',
-  VRCHAT_MCP_DISABLE_GENERATED_WRITE_TOOLS: 'true',
   VRCHAT_MCP_COOKIE_STORE: 'memory',
   VRCHAT_MCP_PIPELINE_ENABLED: 'false',
 };
@@ -59,7 +57,7 @@ const clients = {
   ],
 };
 
-function example(client, windows) {
+function example(client, windows, env) {
   const command = windows ? 'cmd' : 'npx';
   const args = [...(windows ? ['/d', '/c', 'npx'] : []), '-y', pkg];
   if (client === 'codex') {
@@ -111,10 +109,9 @@ function actionList(actions) {
   return '<ul>' + items.join('\n') + '</ul>';
 }
 
-function topic({ title, read, write }) {
-  const changes = write ? '<h3>With changes enabled</h3>' + actionList(write) : '';
+function topic({ title, read, write = [] }) {
   return `<details><summary>${escapeHtml(title)}</summary>
-    ${actionList(read)}${changes}</details>`;
+    ${actionList([...read, ...write])}</details>`;
 }
 
 // Keep each column independent so opening a topic doesn't move its neighbor.
@@ -126,12 +123,87 @@ const directory = [topics.slice(0, middle), topics.slice(middle)]
 const render = (text) =>
   text
     .replaceAll('{{package}}', pkg)
+    .replaceAll('{{home}}', home)
     .replaceAll('{{version}}', manifest.version)
     .replaceAll('{{minimumNode}}', minimumNode);
 
-await mkdir(new URL('examples/', out), { recursive: true });
-const instructions = render(await read('agent.txt')).trim();
-await write('agent.txt', instructions + '\n');
+const agent = render(await read('agent.txt')).trim();
+
+async function buildSetup(prefix, title, access, env) {
+  const environment = Object.entries(env)
+    .map(([key, value]) => key + '=' + value)
+    .join(', ');
+  const instructions = agent
+    .replace('{{access}}', access)
+    .replace('{{setupIndex}}', home + prefix + 'llms.txt')
+    .replace('{{environment}}', environment);
+  await mkdir(new URL(prefix + 'examples/', out), { recursive: true });
+  await write(prefix + 'agent.txt', instructions + '\n');
+
+  const basics = `Use Node.js ${minimumNode} or newer with npx. Add only the vrchat server. Preserve other settings. ${access} Keep session cookies in memory and live updates off.`;
+  const check =
+    'Call `vrchat_system_time` with no arguments after reconnecting. Expect the current UTC timestamp in `data`. No VRChat login is required.';
+  const index = [
+    '# VRChat MCP',
+    '',
+    '> ' + title + ' for ' + pkg + '. Each client has Windows and macOS/Linux examples.',
+    '',
+    basics,
+    '',
+    '## Client setup',
+    '',
+  ];
+
+  for (const [id, [name, setup, docs]] of Object.entries(clients)) {
+    const file = 'examples/' + id + '.md';
+    index.push('- [' + name + '](' + home + prefix + file + ')');
+    const page = ['# VRChat MCP for ' + name, '', basics, '', setup, ''];
+    for (const windows of [false, true]) {
+      page.push(
+        windows ? '## Windows' : '## macOS and Linux',
+        '',
+        id === 'codex' ? '```toml' : '```json',
+        example(id, windows, env),
+        '```',
+        ''
+      );
+    }
+    page.push('## Check the connection', '', check, '', '[Client documentation](' + docs + ')', '');
+    await write(prefix + file, page.join('\n'));
+  }
+  index.push(
+    '',
+    '## Verification',
+    '',
+    check,
+    '',
+    '## Reference',
+    '',
+    '- [Configuration](https://github.com/BITRATE-Labs/vrchat-mcp#configuration)',
+    '- [Troubleshooting](https://github.com/BITRATE-Labs/vrchat-mcp#troubleshooting)',
+    '- [What you can do](' + home + '#tools)',
+    '- [Tool guide](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md)',
+    '- [Tool schemas and operation IDs](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools.md)',
+    '- [Privacy](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/privacy.md)',
+    ''
+  );
+  await write(prefix + 'llms.txt', index.join('\n'));
+  return instructions;
+}
+
+const instructions = await buildSetup(
+  '',
+  'Standard setup',
+  'Use the default tools, which can make changes in VRChat after I sign in.',
+  env
+);
+const readOnlyInstructions = await buildSetup(
+  'read-only/',
+  'Read-only setup',
+  'Set up read-only access. Block VRChat writes and hide the generated write and delete tools.',
+  { ...env, VRCHAT_MCP_ALLOW_WRITES: 'false', VRCHAT_MCP_DISABLE_GENERATED_WRITE_TOOLS: 'true' }
+);
+
 await write(
   'index.html',
   render(await read('index.html'))
@@ -139,58 +211,8 @@ await write(
     .replace('{{toolCount}}', String(toolCount))
     .replace('{{operationCount}}', String(operations.size))
     .replace('{{instructions}}', () => escapeHtml(instructions))
+    .replace('{{readOnlyInstructions}}', () => escapeHtml(readOnlyInstructions))
 );
 for (const file of ['site.css', 'setup.js', 'logo.svg', 'portal.svg']) {
   await copyFile(new URL(file, root), new URL(file, out));
 }
-
-const basics =
-  'Use Node.js ' +
-  minimumNode +
-  ' or newer with npx. Add only the vrchat server. Preserve other settings. These examples disable VRChat writes and live updates, hide generated writes and store cookies in memory.';
-const check =
-  'Call `vrchat_system_time` with no arguments after reconnecting. Expect the current UTC timestamp in `data`. No VRChat login is required.';
-const index = [
-  '# VRChat MCP',
-  '',
-  '> Local setup for ' + pkg + '. Each client has Windows and macOS/Linux examples.',
-  '',
-  basics,
-  '',
-  '## Client setup',
-  '',
-];
-
-for (const [id, [name, setup, docs]] of Object.entries(clients)) {
-  const file = 'examples/' + id + '.md';
-  index.push('- [' + name + '](' + home + file + ')');
-  const page = ['# VRChat MCP for ' + name, '', basics, '', setup, ''];
-  for (const windows of [false, true]) {
-    page.push(
-      windows ? '## Windows' : '## macOS and Linux',
-      '',
-      id === 'codex' ? '```toml' : '```json',
-      example(id, windows),
-      '```',
-      ''
-    );
-  }
-  page.push('## Check the connection', '', check, '', '[Client documentation](' + docs + ')', '');
-  await write(file, page.join('\n'));
-}
-index.push(
-  '',
-  '## Verification',
-  '',
-  check,
-  '',
-  '## Reference',
-  '',
-  '- [Setup and troubleshooting](https://github.com/BITRATE-Labs/vrchat-mcp#quick-start)',
-  '- [What you can do](' + home + '#tools)',
-  '- [Tool guide](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools-guide.md)',
-  '- [Tool schemas and operation IDs](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/tools.md)',
-  '- [Privacy](https://github.com/BITRATE-Labs/vrchat-mcp/blob/main/docs/privacy.md)',
-  ''
-);
-await write('llms.txt', index.join('\n'));
