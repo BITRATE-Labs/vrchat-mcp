@@ -47,7 +47,16 @@ jobs:
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: npm run metrics:scc && npm run metrics:lizard
 
-      # This reinstalls dependencies without native build scripts, so run it last.
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
       - name: Build website against the locally packed MCP and check client examples
         uses: ./.github/actions/build-site
         with:

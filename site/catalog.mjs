@@ -24,6 +24,15 @@ function setConfig(settings) {
   Object.assign(process.env, settings);
 }
 
+function checkSetup(config, allowWrites) {
+  assert.equal(config.spec.url, 'bundled');
+  assert.equal(config.auth.cookieStore, 'memory', 'Setup must keep session cookies in memory');
+  assert.equal(config.pipeline.enabled, false, 'Setup must disable live updates');
+  assert.equal(config.rawTools.enabled, false, 'Raw API access must be opt-in');
+  assert.equal(config.writes.allow, allowWrites, 'Unexpected write setting');
+  assert.equal(config.generatedWriteTools.enabled, allowWrites, 'Unexpected generated write tools');
+}
+
 async function collectTools(register) {
   const tools = new Map();
   await register({
@@ -54,9 +63,7 @@ export async function readCatalog(releaseDir) {
     const { listGeneratedOperations } = await load('core/generatedOperations');
     const { getSpecIndex } = await load('core/spec');
     const { getConfig } = await load('config/index');
-    assert.equal(getConfig().spec.url, 'bundled');
-    assert.equal(getConfig().writes.allow, true, 'The standard setup must support changes');
-    assert.equal(getConfig().rawTools.enabled, false, 'Raw API access must be opt-in');
+    checkSetup(getConfig(), true);
     const tools = await collectTools(registerAllTools);
     const system = [...(await collectTools(registerSystemReadTools)).keys()];
     const { raw, operations } = await getSpecIndex();
@@ -70,8 +77,7 @@ export async function readCatalog(releaseDir) {
       tag: raw.paths[op.path][op.method.toLowerCase()].tags?.[0],
     }));
     setConfig(readOnlyEnv);
-    assert.equal(getConfig().writes.allow, false, 'Read-only instructions must block changes');
-    assert.equal(getConfig().generatedWriteTools.enabled, false);
+    checkSetup(getConfig(), false);
     const readOnly = await collectTools(registerAllTools);
     const hidden = [...tools.keys()].filter((name) => !readOnly.has(name));
     assert(
