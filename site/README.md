@@ -51,6 +51,8 @@ flowchart LR
 
 CI and Pages run the [same website checks](../.github/actions/build-site/action.yml) with install scripts disabled. The website job builds and packs the current commit independently. Pages installs the exact version named in the setup instructions from npm. Each package gets its own production dependencies outside the checkout.
 
+The Pages verification job discards its files. Once it passes, a fresh runner checks out the same commit, installs the locked dependencies, builds the website and tests it again. Only this second job uploads the files for deployment.
+
 The checks verify that both setups keep cookies in memory, disable live updates and apply the expected write settings. The comparison covers the directory, descriptions, categories, tool names, routes, counts and registered read-only hints. The site credits the community specification under “How the MCP tools work” and includes its license. The build checks both against the package. Changes to unused API notes have no effect.
 
 1. [Configure Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) to use GitHub Actions and restrict the `github-pages` environment to `main`.
