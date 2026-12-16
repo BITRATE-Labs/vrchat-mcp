@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { readCatalog } from './catalog.mjs';
+import { displayCatalog, readCatalog } from './catalog.mjs';
 import { buildTopics } from './topics.mjs';
 
 const read = (file) => readFile(new URL('./dist/' + file, import.meta.url), 'utf8');
@@ -151,6 +151,30 @@ test('the rendered directory matches the registered tools and the routable opera
     assert(allNames.has(name), name);
 });
 
+test('publication compares visible descriptions and routes while ignoring unused API notes', async () => {
+  const data = structuredClone(await readCatalog());
+  const original = displayCatalog(data);
+  const op = data.operations.find((item) => item.generatedToolStatus === 'available');
+  op.description = 'Internal API notes';
+  data.tags[0].description = 'Internal category notes';
+  data.operations.push({
+    operationId: 'unlisted',
+    generatedToolStatus: 'blocked_by_policy',
+    blockedReason: 'Additional details',
+  });
+  assert.deepEqual(displayCatalog(data), original);
+  const before = op.summary;
+  op.summary += ' updated';
+  assert.notDeepEqual(displayCatalog(data), original);
+  op.summary = before;
+  const other = data.operations.find(
+    (item) =>
+      item.generatedToolStatus === 'available' && item.generatedToolName !== op.generatedToolName
+  );
+  op.generatedToolName = other.generatedToolName;
+  assert.notDeepEqual(displayCatalog(data), original);
+});
+
 test('new categories, replacements and metadata changes flow through without a site entry', () => {
   const tag = { name: 'new', 'x-displayName': 'New category' };
   const tools = [
@@ -201,7 +225,7 @@ test('new categories, replacements and metadata changes flow through without a s
 
 test('a family follows the API label unless the tool has a direct replacement tag', () => {
   const tags = [{ name: 'calendar', 'x-displayName': 'Event calendar' }, { name: 'groups' }];
-  const tools = [{ name: 'vrchat_group_events_upcoming' }, { name: 'vrchat_group_members' }];
+  const tools = [{ name: 'vrchat_group_events_upcoming' }, { name: 'vrchat_groups_search' }];
   const operations = [];
   const catalog = { tags, tools, operations };
   assert.deepEqual([...buildTopics(catalog).topics.keys()], ['Event calendar', 'groups']);
@@ -212,6 +236,17 @@ test('a family follows the API label unless the tool has a direct replacement ta
     curatedToolName: tools[0].name,
   });
   assert.deepEqual([...buildTopics(catalog).topics.keys()], ['groups']);
+});
+
+test('families need an exact tag or explicit alias, including both group event forms', () => {
+  const tags = [{ name: 'groups' }, { name: 'calendar' }];
+  const category = (name) => [
+    ...buildTopics({ tags, tools: [{ name }], operations: [] }).topics.keys(),
+  ];
+  assert.deepEqual(category('vrchat_group_event_next'), ['calendar']);
+  assert.deepEqual(category('vrchat_group_events_upcoming'), ['calendar']);
+  assert.deepEqual(category('vrchat_groups_search'), ['groups']);
+  assert.throws(() => category('vrchat_group_unknown'), /category/);
 });
 
 test('related paths share a heading without hiding new resources or repeating a tool', () => {

@@ -1,7 +1,12 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { readCatalog, readOnlyEnv, standardEnv, verifyRelease } from './catalog.mjs';
-import { buildTopics } from './topics.mjs';
+import {
+  displayCatalog,
+  readCatalog,
+  readOnlyEnv,
+  standardEnv,
+  verifyRelease,
+} from './catalog.mjs';
 
 const root = new URL('./', import.meta.url);
 const out = new URL('dist/', root);
@@ -87,11 +92,11 @@ function example(client, windows, env) {
 }
 
 const { values } = parseArgs({ options: { 'verify-release': { type: 'string' } } });
-const catalog = await readCatalog();
+const catalog = displayCatalog(await readCatalog());
 if (values['verify-release'] !== undefined) {
   await verifyRelease(values['verify-release'], manifest, catalog);
 }
-const { topics, technical, optional, hidden, toolCount, operationCount } = buildTopics(catalog);
+const { sections, technical, optional, hidden, toolCount, operationCount } = catalog;
 const escapeHtml = (value) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 const code = (name) => '<code>' + escapeHtml(name) + '</code>';
 
@@ -114,7 +119,6 @@ function topic([title, actions]) {
 }
 
 // Keep each column independent so opening a topic doesn't move its neighbor.
-const sections = [...topics];
 const middle = Math.ceil(sections.length / 2);
 const directory = [sections.slice(0, middle), sections.slice(middle)]
   .map((column) => '<div>' + column.map(topic).join('\n') + '</div>')

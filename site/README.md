@@ -8,7 +8,7 @@ The Tools link jumps to native accordions. Open a category to see each action, i
 
 [The build](catalog.mjs) collects tool names and descriptions from `registerAllTools` with the same settings used in the setup examples. It reads available operations, routers and replacements from `listGeneratedOperations`. It runs offline without starting the server, invoking handlers or using local MCP settings.
 
-[Categories](topics.mjs) use the first tag and display name from the bundled API definition. A dedicated tool inherits the category of the operations it replaces. When there is no unique match, the build uses the tool family, with a few aliases for families that differ from the API tags. Local VRCX tools have no API tag and appear together under VRCX history. Unknown categories and broken mappings fail the build. Add or edit actions in the server definitions only.
+[Categories](topics.mjs) use the first tag and display name from the bundled API definition. A dedicated tool inherits the category of the operations it replaces. When there is no unique match, the tool family must match a tag or an explicit alias. Local VRCX tools have no API tag and appear together under VRCX history. Unknown categories and broken mappings fail the build. Add or edit actions in the server definitions only.
 
 ## Connect an agent
 
@@ -48,7 +48,7 @@ flowchart LR
 
 ## Publish on GitHub Pages
 
-CI and Pages run the [same website checks](../.github/actions/build-site/action.yml) with install scripts disabled. CI packs the build from the current commit. Pages installs the exact version named in the setup instructions from npm. Each package gets its own production dependencies outside the checkout.
+CI and Pages run the [same website checks](../.github/actions/build-site/action.yml) with install scripts disabled. CI packs the build from the current commit. Pages installs the exact version named in the setup instructions from npm. Each package gets its own production dependencies outside the checkout. The comparison covers the directory, descriptions, categories, tool names, routes and counts that appear on the page. Changes to unused API notes have no effect.
 
 1. [Configure Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) to use GitHub Actions and restrict the `github-pages` environment to `main`.
 2. After merging and confirming that the package version on `main` is available on npm, run [Publish website](../.github/workflows/pages.yml) from `main` in GitHub Actions. Before uploading `site/dist`, the workflow compares the catalog with the actual npm package named in the setup instructions. A mismatch stops publication. The tool guide and schema links use the same release tag. A merge alone leaves the live site unchanged.

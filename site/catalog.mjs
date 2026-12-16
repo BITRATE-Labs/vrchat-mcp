@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { buildTopics } from './topics.mjs';
 
 export const standardEnv = {
   VRCHAT_MCP_COOKIE_STORE: 'memory',
@@ -95,13 +96,20 @@ export async function readCatalog(releaseDir) {
   }
 }
 
-export async function verifyRelease(directory, manifest, catalog) {
+// Compare just what the page displays, including the order of the accordions.
+// Changes to API notes and blocked operation reasons don't affect publication.
+export function displayCatalog(catalog) {
+  const { topics, ...details } = buildTopics(catalog);
+  return { sections: [...topics], ...details };
+}
+
+export async function verifyRelease(directory, manifest, expected) {
   const pkg = JSON.parse(await readFile(resolve(directory, 'package.json'), 'utf8'));
   assert.equal(pkg.name, manifest.name);
   assert.equal(pkg.version, manifest.version);
   assert.deepEqual(
-    await readCatalog(directory),
-    catalog,
+    displayCatalog(await readCatalog(directory)),
+    expected,
     'Website catalog differs from ' + pkg.name + '@' + pkg.version
   );
 }

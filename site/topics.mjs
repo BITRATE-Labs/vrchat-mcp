@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 // it replaces. For tools without an operation, match the tool family to
 // the API tag. Only families without a matching tag need an alias.
 const aliases = {
+  friend: 'friends',
+  world: 'worlds',
+  group_event: 'calendar',
   group_events: 'calendar',
   status_page: 'miscellaneous',
   status: 'users',
@@ -49,10 +52,7 @@ function dedicatedCategory(name, operations, tags) {
   if (replaced.size === 1) return [...replaced][0];
   if (name.startsWith('vrcx_')) return 'VRCX history';
   const [, family, subfamily] = name.split('_');
-  const tag =
-    aliases[family + '_' + subfamily] ??
-    aliases[family] ??
-    (tags.has(family) ? family : family + 's');
+  const tag = aliases[family + '_' + subfamily] ?? aliases[family] ?? family;
   const category = tags.get(tag);
   assert(
     category && (!replaced.size || replaced.has(category)),
