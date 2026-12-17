@@ -164,6 +164,19 @@ export async function createMockServer(
     sendJson(toResponse(res), 200, data.currentUser);
   };
 
+  const sendCalendarEvent: HandlerMap[string] = (c, _req, res) => {
+    const context = toContext(c);
+    const groupId = getParamValue(context.request.params, 'groupId') ?? '';
+    const calendarId = getParamValue(context.request.params, 'calendarId');
+    const events = data.calendarGroupEvents[groupId] ?? [];
+    const event = events.find((entry) => entry.id === calendarId);
+    if (!event) {
+      sendError(toResponse(res), 404, 'Calendar event not found');
+      return;
+    }
+    sendJson(toResponse(res), 200, event);
+  };
+
   const handlers: HandlerMap = {
     getConfig: (_c, _req, res) => {
       sendJson(toResponse(res), 200, data.config);
@@ -584,30 +597,8 @@ export async function createMockServer(
       }
       sendJson(toResponse(res), 200, event);
     },
-    getGroupCalendarEvent: (c, _req, res) => {
-      const context = toContext(c);
-      const groupId = getParamValue(context.request.params, 'groupId') ?? '';
-      const calendarId = getParamValue(context.request.params, 'calendarId');
-      const events = data.calendarGroupEvents[groupId] ?? [];
-      const event = events.find((entry) => entry.id === calendarId);
-      if (!event) {
-        sendError(toResponse(res), 404, 'Calendar event not found');
-        return;
-      }
-      sendJson(toResponse(res), 200, event);
-    },
-    followGroupCalendarEvent: (c, _req, res) => {
-      const context = toContext(c);
-      const groupId = getParamValue(context.request.params, 'groupId') ?? '';
-      const calendarId = getParamValue(context.request.params, 'calendarId');
-      const events = data.calendarGroupEvents[groupId] ?? [];
-      const event = events.find((entry) => entry.id === calendarId);
-      if (!event) {
-        sendError(toResponse(res), 404, 'Calendar event not found');
-        return;
-      }
-      sendJson(toResponse(res), 200, event);
-    },
+    getGroupCalendarEvent: sendCalendarEvent,
+    followGroupCalendarEvent: sendCalendarEvent,
     createGroupCalendarEvent: (c, _req, res) => {
       const context = toContext(c);
       const groupId = getParamValue(context.request.params, 'groupId') ?? '';

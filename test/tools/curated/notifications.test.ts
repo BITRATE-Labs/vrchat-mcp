@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { FakeServer } from '../../helpers/fake-server.js';
+import { registeredTool } from '../../helpers/fake-server.js';
 
 vi.mock('../../../src/services/notifications/index.js', () => ({
   listRecentNotifications: vi.fn(),
@@ -40,9 +40,7 @@ describe('curated notification tools', () => {
       pageSize: 50,
       maxPages: 5,
     });
-    const server = new FakeServer();
-    registerCuratedNotificationTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_notifications_recent');
+    const tool = registeredTool(registerCuratedNotificationTools, 'vrchat_notifications_recent');
     const result = await tool!.handler({});
 
     expect(result).toMatchObject({
@@ -65,9 +63,7 @@ describe('curated notification tools', () => {
 
   it('returns tool error on failure', async () => {
     vi.mocked(listRecentNotifications).mockRejectedValue(new Error('No access'));
-    const server = new FakeServer();
-    registerCuratedNotificationTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_notifications_recent');
+    const tool = registeredTool(registerCuratedNotificationTools, 'vrchat_notifications_recent');
     const result = await tool!.handler({});
 
     expect(result).toMatchObject({

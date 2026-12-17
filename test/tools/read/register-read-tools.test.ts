@@ -1,28 +1,11 @@
-import { afterEach, beforeEach, describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import path from 'node:path';
+import { useTestSpec } from '../../helpers/fixture-spec.js';
 import { FakeServer } from '../../helpers/fake-server.js';
 import { registerSystemReadTools } from '../../../src/tools/read/system.js';
-import { clearSpecCache } from '../../../src/core/spec.js';
-
-const fixtureSpecPath = path.join(process.cwd(), 'test', 'fixtures', 'spec.yaml');
 
 describe('read tool registration modules', () => {
-  const prevSpec = process.env.VRCHAT_MCP_SPEC_URL;
-
-  beforeEach(() => {
-    process.env.VRCHAT_MCP_SPEC_URL = fixtureSpecPath;
-    clearSpecCache();
-  });
-
-  afterEach(() => {
-    if (prevSpec === undefined) {
-      delete process.env.VRCHAT_MCP_SPEC_URL;
-    } else {
-      process.env.VRCHAT_MCP_SPEC_URL = prevSpec;
-    }
-    clearSpecCache();
-  });
+  useTestSpec();
 
   it('registers expected read tools', () => {
     const server = new FakeServer();

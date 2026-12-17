@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { schemas } from '../generated/vrchat-schemas.js';
-import { ApiObjectSchema } from './common.js';
+import {
+  ApiObjectSchema,
+  OffsetPageSchema,
+  ReadShapeSchema,
+  upcomingEventWindow,
+} from './common.js';
 
-export const GroupShapeSchema = z.object({
-  fields: z.array(z.string()).optional(),
-  compact: z.boolean().optional(),
-  maxArrayLength: z.number().int().positive().optional(),
-});
+export const GroupShapeSchema = ReadShapeSchema;
 
 export const GroupSummarySchema = z.object({
   groupId: schemas.GroupID,
@@ -42,13 +43,7 @@ export const GroupMemberSchema = z.object({
   displayName: z.string().optional(),
 });
 
-export const GroupPageSchema = z.object({
-  pages: z.number().int().min(0),
-  items: z.number().int().min(0),
-  pageSize: z.number().int().min(1),
-  offsetStart: z.number().int().min(0),
-  truncated: z.boolean(),
-});
+export const GroupPageSchema = OffsetPageSchema;
 
 export const GroupSearchInputSchema = z.strictObject({
   query: z.string(),
@@ -81,35 +76,16 @@ export const GroupProfileOutputSchema = z.object({
 
 export const GroupMembersInputSchema = z.strictObject({
   groupId: schemas.GroupID.describe('Group ID or use shortCode.').optional(),
-  shortCode: z
-    .string()
-    .describe('Exact code if omitting groupId.')
-    .optional(),
+  shortCode: z.string().describe('Exact code if omitting groupId.').optional(),
   roleId: schemas.GroupRoleID.describe('Filter by role.').optional(),
-  sort: z
-    .string()
-    .describe('Full lists default to joinedAt:asc.')
-    .optional(),
+  sort: z.string().describe('Full lists default to joinedAt:asc.').optional(),
   view: z
     .enum(['page', 'all'])
     .default('page')
     .optional()
-    .describe(
-      'One page or a snapshot of up to 10,000 rows.'
-    ),
-  pageSize: z
-    .number()
-    .int()
-    .min(1)
-    .max(100)
-    .describe('Rows for view=page only.')
-    .optional(),
-  offset: z
-    .number()
-    .int()
-    .min(0)
-    .describe('Offset for view=page only.')
-    .optional(),
+    .describe('One page or a snapshot of up to 10,000 rows.'),
+  pageSize: z.number().int().min(1).max(100).describe('Rows for view=page only.').optional(),
+  offset: z.number().int().min(0).describe('Offset for view=page only.').optional(),
 });
 
 export const GroupMembersOutputSchema = z.object({
@@ -117,10 +93,7 @@ export const GroupMembersOutputSchema = z.object({
   view: z.enum(['page', 'all']),
   returnedMembers: z.number().int().min(0).describe('Unique user count.'),
   truncated: z.boolean(),
-  incomplete: z
-    .boolean()
-    .describe('Row cap or lost rows in view=all.')
-    .optional(),
+  incomplete: z.boolean().describe('Row cap or lost rows in view=all.').optional(),
   duplicateRows: z.number().int().min(0).describe('Rows with a repeated user ID.').optional(),
   missingUserIdRows: z.number().int().min(0).describe('Rows without a usable user ID.').optional(),
   stale: z.boolean(),
@@ -209,34 +182,22 @@ export const GroupRolesManageToolSchema = z.strictObject({
   ]),
   groupId: schemas.GroupID.optional().describe('Group ID or use shortCode.'),
   shortCode: z.string().optional().describe('Exact code if omitting groupId.'),
-  userId: schemas.UserID
-    .optional()
-    .describe('Required to assign or remove a member role.'),
-  groupRoleId: schemas.GroupRoleID
-    .optional()
-    .describe(
-      'Existing role ID, required except for create_role.'
-    ),
-  roleId: schemas.GroupRoleID
-    .optional()
-    .describe(
-      'Optional ID for a new role. Only for create_role.'
-    ),
+  userId: schemas.UserID.optional().describe('Required to assign or remove a member role.'),
+  groupRoleId: schemas.GroupRoleID.optional().describe(
+    'Existing role ID, required except for create_role.'
+  ),
+  roleId: schemas.GroupRoleID.optional().describe(
+    'Optional ID for a new role. Only for create_role.'
+  ),
   name: z.string().optional().describe('Name for create or update.'),
-  description: z
-    .string()
-    .optional()
-    .describe('Description for create or update.'),
+  description: z.string().optional().describe('Description for create or update.'),
   permissions: z
     .array(schemas.GroupPermissions)
     .optional()
     .describe(
       'Replace all permissions. group-members-remove and group-bans-manage each require group-members-manage.'
     ),
-  isSelfAssignable: z
-    .boolean()
-    .optional()
-    .describe('Allow members to self-assign.'),
+  isSelfAssignable: z.boolean().optional().describe('Allow members to self-assign.'),
   order: z.number().int().optional().describe('Order for update_role.'),
 });
 
@@ -273,32 +234,21 @@ export const GroupPostsRecentOutputSchema = z.object({
 const GroupPostBodySchema = z.object({
   title: z.string().min(1).describe('Post title.'),
   text: z.string().min(1).describe('Post body text.'),
-  visibility: schemas.GroupPostVisibility.describe(
-    'Members only or public group page.'
-  ),
-  roleIds: schemas.GroupRoleIDList.describe(
-    'Optional role restrictions.'
-  ).optional(),
-  imageId: schemas.FileID.describe(
-    'Uploaded image file ID.'
-  ).optional(),
+  visibility: schemas.GroupPostVisibility.describe('Members only or public group page.'),
+  roleIds: schemas.GroupRoleIDList.describe('Optional role restrictions.').optional(),
+  imageId: schemas.FileID.describe('Uploaded image file ID.').optional(),
   // .default().optional() rather than .default() alone: the former keeps the false
   // default while leaving the field out of the advertised required list.
   sendNotification: z
     .boolean()
     .default(false)
     .optional()
-    .describe(
-      'Notify members (default false).'
-    ),
+    .describe('Notify members (default false).'),
 });
 
 const GroupPostTargetSchema = z.object({
   groupId: schemas.GroupID.describe('Group ID or use shortCode.').optional(),
-  shortCode: z
-    .string()
-    .describe('Exact code if omitting groupId.')
-    .optional(),
+  shortCode: z.string().describe('Exact code if omitting groupId.').optional(),
 });
 
 export const GroupPostCreateInputSchema = GroupPostBodySchema.extend(
@@ -308,22 +258,14 @@ export const GroupPostCreateInputSchema = GroupPostBodySchema.extend(
 export const GroupPostUpdateInputSchema = GroupPostBodySchema.partial()
   .extend(GroupPostTargetSchema.shape)
   .extend({
-    postId: schemas.NotificationID.describe(
-      'Post ID from vrchat_group_posts_recent.'
-    ),
-    roleIds: schemas.GroupRoleIDList.describe(
-      'Omit to keep roles or pass [] to clear.'
-    ).optional(),
-    imageId: schemas.FileID.nullable()
-      .describe('Omit to keep image or null to remove.')
-      .optional(),
+    postId: schemas.NotificationID.describe('Post ID from vrchat_group_posts_recent.'),
+    roleIds: schemas.GroupRoleIDList.describe('Omit to keep roles or pass [] to clear.').optional(),
+    imageId: schemas.FileID.nullable().describe('Omit to keep image or null to remove.').optional(),
     sendNotification: z
       .boolean()
       .default(false)
       .optional()
-      .describe(
-        'Notify again (default false).'
-      ),
+      .describe('Notify again (default false).'),
   })
   .strict();
 
@@ -398,14 +340,7 @@ export const GroupEventsUpcomingInputSchema = GroupShapeSchema.extend({
 
 export const GroupEventsUpcomingOutputSchema = z.object({
   groupId: schemas.GroupID,
-  from: z.string(),
-  to: z.string(),
-  windowHours: z.number().int().min(1),
-  pageSize: z.number().int().min(1),
-  maxPages: z.number().int().min(1),
-  maxItems: z.number().int().min(1),
-  totalEvents: z.number().int().min(0),
-  truncated: z.boolean(),
+  ...upcomingEventWindow,
   stale: z.boolean(),
   segments: z.array(
     z.object({

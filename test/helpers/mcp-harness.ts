@@ -1,3 +1,4 @@
+import { cleanEnv } from '../../scripts/client-options.js';
 import { Client } from '@modelcontextprotocol/sdk/client';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -13,14 +14,6 @@ export interface McpHarnessOptions {
 export interface McpHarness {
   client: Client;
   close: () => Promise<void>;
-}
-
-function cleanEnv(env: Record<string, string | undefined>): Record<string, string> {
-  const next: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (value !== undefined) next[key] = value;
-  }
-  return next;
 }
 
 export async function createMcpHarness(options: McpHarnessOptions = {}): Promise<McpHarness> {

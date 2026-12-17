@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { FakeServer } from '../../helpers/fake-server.js';
+import { registeredTool } from '../../helpers/fake-server.js';
 
 vi.mock('../../../src/services/groups/index.js', () => ({
   checkGroupAllowed: vi.fn(() => ({ ok: true })),
@@ -23,7 +22,10 @@ vi.mock('../../../src/core/readTools.js', () => ({
 }));
 
 import { registerCuratedGroupTools } from '../../../src/tools/curated/groups.js';
-import { GroupMembersOutputSchema, GroupRolesManageToolSchema } from '../../../src/models/groups.js';
+import {
+  GroupMembersOutputSchema,
+  GroupRolesManageToolSchema,
+} from '../../../src/models/groups.js';
 import {
   checkGroupAllowed,
   getGroupEvent,
@@ -52,9 +54,7 @@ describe('curated group tools', () => {
       maxItems: 500,
     });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_groups_search');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_groups_search');
     const result = await tool!.handler({ query: 'Test' });
 
     expect(result).toMatchObject({
@@ -63,9 +63,7 @@ describe('curated group tools', () => {
   });
 
   it('requires a non-empty search query', async () => {
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_groups_search');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_groups_search');
     const result = await tool!.handler({ query: '   ' });
 
     expect(result).toMatchObject({ isError: true });
@@ -79,9 +77,7 @@ describe('curated group tools', () => {
     });
     vi.mocked(getGroupProfile).mockResolvedValue({ group: { id: 'grp_1' }, stale: false });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_profile');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_profile');
     const result = await tool!.handler({ shortCode: 'ABC' });
 
     expect(result).toMatchObject({
@@ -97,9 +93,7 @@ describe('curated group tools', () => {
       nextSteps: ['vrchat_groups_search'],
     });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_profile');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_profile');
     const result = await tool!.handler({ groupId: 'grp_missing' });
 
     expect(result).toMatchObject({ isError: true });
@@ -120,9 +114,7 @@ describe('curated group tools', () => {
       date: '2025-12-01',
     });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_events_list');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_events_list');
     const result = await tool!.handler({ groupId: 'grp_1', date: '2025-12-01' });
 
     expect(result).toMatchObject({
@@ -134,9 +126,7 @@ describe('curated group tools', () => {
     vi.mocked(resolveGroupId).mockResolvedValue({ ok: true, groupId: 'grp_1', resolvedBy: 'id' });
     vi.mocked(getGroupEvent).mockResolvedValue({ event: { id: 'evt_9' }, stale: false });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_event_get');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_event_get');
     const result = await tool!.handler({ groupId: 'grp_1', calendarId: 'evt_9' });
 
     expect(result).toMatchObject({
@@ -148,9 +138,7 @@ describe('curated group tools', () => {
     vi.mocked(resolveGroupId).mockResolvedValue({ ok: true, groupId: 'grp_1', resolvedBy: 'id' });
     vi.mocked(getGroupNextEvent).mockResolvedValue({ event: { id: 'evt_next' }, stale: false });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_event_next');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_event_next');
     const result = await tool!.handler({ groupId: 'grp_1' });
 
     expect(getGroupNextEvent).toHaveBeenCalledWith('grp_1');
@@ -174,9 +162,7 @@ describe('curated group tools', () => {
       maxItems: 500,
     });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_events_upcoming');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_events_upcoming');
     const result = await tool!.handler({ groupId: 'grp_1' });
 
     expect(result).toMatchObject({
@@ -200,9 +186,7 @@ describe('curated group tools', () => {
       totalMembers: 5,
     });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_instances_overview');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_instances_overview');
     const result = await tool!.handler({ groupId: 'grp_1' });
 
     expect(result).toMatchObject({
@@ -222,9 +206,7 @@ describe('curated group tools', () => {
       totalMembers: 0,
     });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_instances_overview');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_instances_overview');
     await tool!.handler({ groupId: 'grp_1', maxInstances: 12.9 });
 
     expect(getGroupInstancesOverview).toHaveBeenCalledWith('grp_1', 12);
@@ -243,9 +225,7 @@ describe('curated group tools', () => {
       stale: false,
     });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_members');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_members');
     const result = await tool!.handler({ groupId: 'grp_1' });
 
     expect(result).toMatchObject({
@@ -269,9 +249,7 @@ describe('curated group tools', () => {
       duplicateRows: 2,
       missingUserIdRows: 1,
     });
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_members');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_members');
     const result = (await tool!.handler({ groupId: 'grp_1', view: 'all' })) as {
       structuredContent: unknown;
       content: { text: string }[];
@@ -295,9 +273,7 @@ describe('curated group tools', () => {
       templates: { default: { name: 'Default' } },
     });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_roles');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_roles');
 
     await expect(tool!.handler({ groupId: 'grp_1' })).resolves.toMatchObject({
       structuredContent: { totalRoles: 1, roles: [{ roleId: 'role_1' }] },
@@ -312,9 +288,7 @@ describe('curated group tools', () => {
     vi.mocked(checkGroupAllowed).mockReturnValue({ ok: true });
     vi.mocked(manageGroupRole).mockResolvedValue({ roleIds: ['role_1'] });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_roles_manage');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_roles_manage');
     const result = await tool!.handler({
       action: 'assign_member_role',
       groupId: 'grp_1',
@@ -338,9 +312,7 @@ describe('curated group tools', () => {
   });
 
   it('advertises an object input schema so typed fields survive the wire contract', () => {
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_roles_manage');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_roles_manage');
 
     // A discriminatedUnion here publishes `properties: {}`, so clients stringify arrays.
     const shape = (tool!.config.inputSchema as { shape?: Record<string, unknown> }).shape;
@@ -363,9 +335,7 @@ describe('curated group tools', () => {
     vi.mocked(resolveGroupId).mockResolvedValue({ ok: true, groupId: 'grp_1', resolvedBy: 'id' });
     vi.mocked(checkGroupAllowed).mockReturnValue({ ok: false, reason: 'not allowed' });
 
-    const server = new FakeServer();
-    registerCuratedGroupTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_group_roles_manage');
+    const tool = registeredTool(registerCuratedGroupTools, 'vrchat_group_roles_manage');
     const result = await tool!.handler({
       action: 'delete_role',
       groupId: 'grp_1',

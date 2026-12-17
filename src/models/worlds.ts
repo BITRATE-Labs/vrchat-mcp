@@ -1,12 +1,15 @@
 import { z } from 'zod';
 import { schemas } from '../generated/vrchat-schemas.js';
-import { ApiObjectSchema } from './common.js';
+import {
+  ApiObjectSchema,
+  OffsetPageSchema,
+  ReadShapeSchema,
+  ProfileMemoSchema,
+  AssetQuerySchema,
+  AssetPagingSchema,
+} from './common.js';
 
-export const WorldShapeSchema = z.object({
-  fields: z.array(z.string()).optional(),
-  compact: z.boolean().optional(),
-  maxArrayLength: z.number().int().positive().optional(),
-});
+export const WorldShapeSchema = ReadShapeSchema;
 
 export const WorldSummarySchema = z.object({
   worldId: schemas.WorldID,
@@ -34,48 +37,23 @@ export const WorldInstancesSummarySchema = z.object({
   countsByRegion: z.record(z.string(), z.number().int().min(0)),
 });
 
-export const WorldPageSchema = z.object({
-  pages: z.number().int().min(0),
-  items: z.number().int().min(0),
-  pageSize: z.number().int().min(1),
-  offsetStart: z.number().int().min(0),
-  truncated: z.boolean(),
-});
+export const WorldPageSchema = OffsetPageSchema;
+
+const worldListFilters = {
+  ...AssetPagingSchema.shape,
+  ...AssetQuerySchema.shape,
+};
 
 export const WorldSearchInputSchema = z.strictObject({
   query: z.string(),
-  pageSize: z.number().int().min(1).max(100).optional(),
-  maxPages: z.number().int().min(1).max(50).optional(),
-  maxItems: z.number().int().min(1).optional(),
-  offset: z.number().int().min(0).optional(),
-  featured: z.boolean().optional(),
-  sort: z.string().optional(),
-  order: z.string().optional(),
-  tag: z.string().optional(),
-  notag: z.string().optional(),
-  releaseStatus: z.string().optional(),
-  maxUnityVersion: z.string().optional(),
-  minUnityVersion: z.string().optional(),
-  platform: z.string().optional(),
+  ...worldListFilters,
   includeTags: z.boolean().optional(),
   includeAiUsage: z.boolean().optional().describe('Include AI labels and notes.'),
 });
 
 export const WorldFavoritesInputSchema = z.strictObject({
   query: z.string().optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
-  maxPages: z.number().int().min(1).max(50).optional(),
-  maxItems: z.number().int().min(1).optional(),
-  offset: z.number().int().min(0).optional(),
-  featured: z.boolean().optional(),
-  sort: z.string().optional(),
-  order: z.string().optional(),
-  tag: z.string().optional(),
-  notag: z.string().optional(),
-  releaseStatus: z.string().optional(),
-  maxUnityVersion: z.string().optional(),
-  minUnityVersion: z.string().optional(),
-  platform: z.string().optional(),
+  ...worldListFilters,
   userId: schemas.UserID.optional(),
   includeTags: z.boolean().optional(),
   includeAiUsage: z.boolean().optional().describe('Include AI labels and notes.'),
@@ -113,12 +91,7 @@ export const WorldProfileOutputSchema = z.object({
   resolvedBy: z.enum(['id', 'name']),
   stale: z.boolean(),
   world: ApiObjectSchema,
-  vrcxMemo: z
-    .object({
-      editedAt: z.string().nullable(),
-      memo: z.string().nullable(),
-    })
-    .optional(),
+  vrcxMemo: ProfileMemoSchema.optional(),
 });
 
 export const WorldInstancesOverviewOutputSchema = z.object({

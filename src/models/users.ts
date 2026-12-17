@@ -1,13 +1,9 @@
 import { z } from 'zod';
 import { schemas } from '../generated/vrchat-schemas.js';
-import { ApiObjectSchema } from './common.js';
+import { ApiObjectSchema, ReadShapeSchema, ProfileMemoSchema } from './common.js';
 import { GroupPageSchema, GroupSummarySchema } from './groups.js';
 
-export const UserShapeSchema = z.object({
-  fields: z.array(z.string()).optional(),
-  compact: z.boolean().optional(),
-  maxArrayLength: z.number().int().positive().optional(),
-});
+export const UserShapeSchema = ReadShapeSchema;
 
 export const SelfProfileViewSchema = z.enum(['summary', 'presence', 'profile']);
 
@@ -85,10 +81,7 @@ export const UserProfileInputSchema = UserShapeSchema.extend({
   groupOffset: z.number().int().min(0).optional(),
 }).strict();
 
-export const VrcxMemoSchema = z.object({
-  editedAt: z.string().nullable(),
-  memo: z.string().nullable(),
-});
+export const VrcxMemoSchema = ProfileMemoSchema;
 
 export const UserProfileOutputSchema = z.object({
   userId: schemas.UserID,

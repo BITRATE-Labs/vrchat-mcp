@@ -133,7 +133,7 @@ describe('instances curated service', () => {
 
   it('accepts ownerId as group id and includes group options', () => {
     vi.mocked(checkGroupAllowed).mockReturnValue({ ok: true });
-    const result = prepareInstanceCreate({
+    const request = {
       worldId: 'wrld_2',
       type: 'group',
       region: 'eu',
@@ -156,35 +156,10 @@ describe('instances curated service', () => {
       closedAt: '2025-12-31T23:00:00Z',
       hardClose: true,
       contentSettings: { allowAvatars: true },
-    });
+    } satisfies Parameters<typeof prepareInstanceCreate>[0];
 
-    expect(result).toEqual({
-      ok: true,
-      request: {
-        worldId: 'wrld_2',
-        type: 'group',
-        region: 'eu',
-        ownerId: 'grp_owner',
-        groupAccessType: 'members',
-        roleIds: ['role_a'],
-        displayName: 'Launch Party',
-        description: 'Doors open at 7',
-        categoryId: 'icat_1',
-        vibeIds: ['ivib_1', 'ivib_2'],
-        minimumAvatarPerformance: 'Medium',
-        languages: ['en', 'pt-BR'],
-        inviteOnly: true,
-        canRequestInvite: false,
-        queueEnabled: true,
-        ageGate: true,
-        calendarEntryId: 'cal_1',
-        instancePersistenceEnabled: true,
-        playerPersistenceEnabled: false,
-        closedAt: '2025-12-31T23:00:00Z',
-        hardClose: true,
-        contentSettings: { allowAvatars: true },
-      },
-    });
+    const result = prepareInstanceCreate(structuredClone(request));
+    expect(result).toEqual({ ok: true, request });
   });
 
   it('builds non-group request with ownerId and flags', () => {

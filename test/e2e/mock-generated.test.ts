@@ -12,6 +12,7 @@ import {
 } from '../../src/core/generatedToolSkips.js';
 import { createMockServer, type MockServer } from '../helpers/mock-server.js';
 import { createMcpHarness, type McpHarness } from '../helpers/mcp-harness.js';
+import { useMockEnvironment } from '../helpers/mock-environment.js';
 
 const SPEC_PATH = fileURLToPath(new URL('../fixtures/spec.yaml', import.meta.url));
 
@@ -35,6 +36,7 @@ interface Spec {
 }
 
 describe('mcp e2e (mock generated tools)', () => {
+  const environment = useMockEnvironment();
   let server: MockServer | null = null;
   let harness: McpHarness | null = null;
   let spec: Spec | null = null;
@@ -45,9 +47,9 @@ describe('mcp e2e (mock generated tools)', () => {
     spec = YAML.parse(raw) as Spec;
     harness = await createMcpHarness({
       env: {
+        ...environment(),
         VRCHAT_MCP_API_BASE: server.baseUrl,
         VRCHAT_MCP_SPEC_URL: SPEC_PATH,
-        VRCHAT_MCP_COOKIE_STORE: 'memory',
         VRCHAT_MCP_USER_AGENT: 'vrchat-mcp-e2e',
         VRCHAT_MCP_ALLOW_WRITES: 'true',
         VRCHAT_MCP_DISABLE_GENERATED_READ_TOOLS: 'false',

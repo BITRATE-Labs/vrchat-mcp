@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { schemas } from '../generated/vrchat-schemas.js';
-import { ApiObjectSchema } from './common.js';
+import {
+  ApiObjectSchema,
+  OffsetPageSchema,
+  ReadShapeSchema,
+  upcomingEventWindow,
+} from './common.js';
 
-export const EventListShapeSchema = z.object({
-  fields: z.array(z.string()).optional(),
-  compact: z.boolean().optional(),
-  maxArrayLength: z.number().int().positive().optional(),
-});
+export const EventListShapeSchema = ReadShapeSchema;
 
 export const EventsUpcomingInputSchema = EventListShapeSchema.extend({
   from: z.string().optional(),
@@ -16,23 +17,10 @@ export const EventsUpcomingInputSchema = EventListShapeSchema.extend({
   maxItems: z.number().int().min(1).optional(),
 }).strict();
 
-export const EventsPageSchema = z.object({
-  pages: z.number().int().min(0),
-  items: z.number().int().min(0),
-  pageSize: z.number().int().min(1),
-  offsetStart: z.number().int().min(0),
-  truncated: z.boolean(),
-});
+export const EventsPageSchema = OffsetPageSchema;
 
 export const EventsUpcomingOutputSchema = z.object({
-  from: z.string(),
-  to: z.string(),
-  windowHours: z.number().int().min(1),
-  pageSize: z.number().int().min(1),
-  maxPages: z.number().int().min(1),
-  maxItems: z.number().int().min(1),
-  totalEvents: z.number().int().min(0),
-  truncated: z.boolean(),
+  ...upcomingEventWindow,
   segments: z.array(
     z.object({
       date: z.string(),

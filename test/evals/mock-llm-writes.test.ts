@@ -1,43 +1,18 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createMockServer, type MockServer } from '../helpers/mock-server.js';
-import { createMcpHarness, type McpHarness } from '../helpers/mcp-harness.js';
+import { describe, expect, it } from 'vitest';
+import { useMockEval, EVAL_TIMEOUT_MS } from '../helpers/mock-mcp.js';
 import { loadEvalConfig } from '../helpers/eval-config.js';
 import { gradeWithOpenAI } from '../helpers/llm-grader.js';
-import { resolveSpecPath } from '../helpers/spec-path.js';
-
-const SPEC_PATH = resolveSpecPath(import.meta.url);
-const EVAL_TIMEOUT_MS = 120_000;
 
 const evalConfig = loadEvalConfig();
 const describeEval = evalConfig ? describe : describe.skip;
 
 describeEval('llm evals (mock writes)', () => {
-  let server: MockServer | null = null;
-  let harness: McpHarness | null = null;
-
-  beforeAll(async () => {
-    server = await createMockServer();
-    harness = await createMcpHarness({
-      env: {
-        VRCHAT_MCP_API_BASE: server.baseUrl,
-        VRCHAT_MCP_SPEC_URL: SPEC_PATH,
-        VRCHAT_MCP_COOKIE_STORE: 'memory',
-        VRCHAT_MCP_USER_AGENT: 'vrchat-mcp-evals',
-        VRCHAT_MCP_ALLOW_WRITES: 'true',
-      },
-      logStderr: evalConfig?.debug ?? false,
-    });
-  }, EVAL_TIMEOUT_MS);
-
-  afterAll(async () => {
-    if (harness) await harness.close();
-    if (server) await server.close();
-  }, EVAL_TIMEOUT_MS);
+  const mock = useMockEval({ allowWrites: true, debug: evalConfig?.debug });
 
   it(
     'profile update returns updated bio',
     async () => {
-      const res = await harness!.client.callTool({
+      const res = await mock.client.callTool({
         name: 'vrchat_profile_update',
         arguments: { bio: 'Mock bio update' },
       });

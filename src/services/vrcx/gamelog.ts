@@ -3,21 +3,28 @@ import { withVrcxDb } from './db.js';
 import {
   asInt,
   asString,
-  computeJoinTime,
-  fetchLocationInfoMap,
+  instanceSessions,
+  type InstanceSession,
+  type VrcxOptions,
   getActiveUserId,
   resolveDbOrError,
   safeIso,
   type VrcxServiceError,
 } from './shared.js';
 
-export function listRecentWorldVisits(input: {
-  enabled: boolean;
-  databasePath?: string;
-  worldDbPath?: string;
+interface RecentActivityOptions extends VrcxOptions {
   daysBack?: number;
   limit?: number;
-}): Promise<
+}
+
+function recentWindow(input: RecentActivityOptions, defaultLimit: number) {
+  const daysBack = typeof input.daysBack === 'number' ? Math.floor(input.daysBack) : 14;
+  const limit = typeof input.limit === 'number' ? Math.floor(input.limit) : defaultLimit;
+  const from = new Date(Date.now() - Math.max(1, daysBack) * 86400000).toISOString();
+  return { from, limit };
+}
+
+export function listRecentWorldVisits(input: RecentActivityOptions): Promise<
   | {
       ok: true;
       from: string;
@@ -42,9 +49,7 @@ export function listRecentWorldVisits(input: {
   const resolved = resolveDbOrError(input);
   if (!resolved.ok) return Promise.resolve(resolved);
 
-  const daysBack = typeof input.daysBack === 'number' ? Math.floor(input.daysBack) : 14;
-  const limit = typeof input.limit === 'number' ? Math.floor(input.limit) : 100;
-  const from = new Date(Date.now() - Math.max(1, daysBack) * 86400000).toISOString();
+  const { from, limit } = recentWindow(input, 100);
 
   return Promise.resolve(
     withVrcxDb(resolved.dbPath, (db) => {
@@ -95,13 +100,7 @@ export function listRecentWorldVisits(input: {
   );
 }
 
-export function listRecentInstanceSessionsForActiveUser(input: {
-  enabled: boolean;
-  databasePath?: string;
-  worldDbPath?: string;
-  daysBack?: number;
-  limit?: number;
-}): Promise<
+export function listRecentInstanceSessionsForActiveUser(input: RecentActivityOptions): Promise<
   | {
       ok: true;
       from: string;
@@ -109,28 +108,14 @@ export function listRecentInstanceSessionsForActiveUser(input: {
       total: number;
       truncated: boolean;
       activeUserId: string;
-      sessions: {
-        rowId: number;
-        location: string;
-        joinTime: string | null;
-        leaveTime: string;
-        durationMs: number;
-        worldId?: string;
-        worldName?: string;
-        groupName?: string | null;
-        groupId?: string;
-        accessType?: string;
-        region?: string;
-      }[];
+      sessions: InstanceSession[];
     }
   | VrcxServiceError
 > {
   const resolved = resolveDbOrError(input);
   if (!resolved.ok) return Promise.resolve(resolved);
 
-  const daysBack = typeof input.daysBack === 'number' ? Math.floor(input.daysBack) : 14;
-  const limit = typeof input.limit === 'number' ? Math.floor(input.limit) : 50;
-  const from = new Date(Date.now() - Math.max(1, daysBack) * 86400000).toISOString();
+  const { from, limit } = recentWindow(input, 50);
 
   return Promise.resolve(
     withVrcxDb(resolved.dbPath, (db) => {
@@ -158,36 +143,7 @@ export function listRecentInstanceSessionsForActiveUser(input: {
         )
         .all(activeUserId, from, limit) as Record<string, unknown>[];
 
-      const locations = rows
-        .map((row) => asString(row.location))
-        .filter((v): v is string => Boolean(v));
-      const locationInfo = fetchLocationInfoMap(db, locations);
-
-      const sessions = rows
-        .map((row) => {
-          const location = asString(row.location);
-          if (!location) return null;
-          const leaveTime = safeIso(row.createdAt) ?? asString(row.createdAt);
-          if (!leaveTime) return null;
-          const durationMs = Math.max(0, asInt(row.durationMs) ?? 0);
-          const joinTime = computeJoinTime(leaveTime, durationMs);
-          const parsed = parseLocation(location);
-          const meta = locationInfo.get(location);
-          return {
-            rowId: asInt(row.rowId) ?? 0,
-            location,
-            joinTime,
-            leaveTime,
-            durationMs,
-            worldId: meta?.worldId ?? parsed.worldId,
-            worldName: meta?.worldName,
-            groupName: meta?.groupName ?? null,
-            groupId: parsed.groupId,
-            accessType: parsed.accessType,
-            region: parsed.region,
-          };
-        })
-        .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+      const sessions = instanceSessions(db, rows, 'active');
 
       return {
         ok: true,

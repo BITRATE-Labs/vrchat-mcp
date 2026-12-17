@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,6 +22,17 @@ function resetEnv() {
     delete process.env[key];
   }
   touchedEnvKeys.clear();
+}
+
+function useConfigFile(config: object, mode: 'relative' | 'absolute' = 'absolute') {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrchat-mcp-config-'));
+  onTestFinished(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+  const filePath = path.join(tempDir, 'config.json');
+  fs.writeFileSync(filePath, JSON.stringify(config, null, 2), 'utf8');
+  setEnv(
+    'VRCHAT_MCP_CONFIG_FILE',
+    mode === 'relative' ? path.relative(process.cwd(), filePath) : filePath
+  );
 }
 
 describe('config loader', () => {
@@ -51,73 +62,37 @@ describe('config loader', () => {
   });
 
   it('reads config file overrides and replaces arrays', () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrchat-mcp-config-'));
-    const filePath = path.join(tempDir, 'config.json');
-    fs.writeFileSync(
-      filePath,
-      JSON.stringify(
-        {
-          pipeline: { userAgent: 'pipeline/{version}' },
-        },
-        null,
-        2
-      ),
-      'utf8'
+    useConfigFile(
+      {
+        pipeline: { userAgent: 'pipeline/{version}' },
+      },
+      'relative'
     );
-
-    const relativePath = path.relative(process.cwd(), filePath);
-    setEnv('VRCHAT_MCP_CONFIG_FILE', relativePath);
 
     const config = getConfig();
     expect(config.pipeline.userAgent).toContain('pipeline/');
     expect(config.pipeline.userAgent).not.toContain('{version}');
-
-    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   it('falls back pipeline user agent when config file sets it blank', () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrchat-mcp-config-'));
-    const filePath = path.join(tempDir, 'config.json');
-    fs.writeFileSync(
-      filePath,
-      JSON.stringify(
-        {
-          pipeline: { userAgent: '' },
-        },
-        null,
-        2
-      ),
-      'utf8'
+    useConfigFile(
+      {
+        pipeline: { userAgent: '' },
+      },
+      'relative'
     );
-    const relativePath = path.relative(process.cwd(), filePath);
-    setEnv('VRCHAT_MCP_CONFIG_FILE', relativePath);
     setEnv('VRCHAT_MCP_USER_AGENT', 'custom-agent/{version}');
 
     const config = getConfig();
     expect(config.pipeline.userAgent).toBe(config.api.userAgent);
-
-    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   it('reads group allowlist from config file', () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrchat-mcp-config-'));
-    const filePath = path.join(tempDir, 'config.json');
-    fs.writeFileSync(
-      filePath,
-      JSON.stringify(
-        {
-          groups: { allowlist: ['grp_1', 'grp_2'] },
-        },
-        null,
-        2
-      ),
-      'utf8'
-    );
-    setEnv('VRCHAT_MCP_CONFIG_FILE', filePath);
+    useConfigFile({
+      groups: { allowlist: ['grp_1', 'grp_2'] },
+    });
 
     expect(getConfig().groups.allowlist).toEqual(['grp_1', 'grp_2']);
-
-    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   it('still honors legacy group allowlist env values', () => {
@@ -203,80 +178,41 @@ describe('config loader', () => {
   });
 
   it('reads generated tool operation allowlists from config file', () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrchat-mcp-config-'));
-    const filePath = path.join(tempDir, 'config.json');
-    fs.writeFileSync(
-      filePath,
-      JSON.stringify(
-        {
-          generatedReadTools: { enabled: true, operationIds: ['getAvatar'] },
-          generatedWriteTools: { enabled: true, operationIds: ['selectAvatar'] },
-        },
-        null,
-        2
-      ),
-      'utf8'
-    );
-    setEnv('VRCHAT_MCP_CONFIG_FILE', filePath);
+    useConfigFile({
+      generatedReadTools: { enabled: true, operationIds: ['getAvatar'] },
+      generatedWriteTools: { enabled: true, operationIds: ['selectAvatar'] },
+    });
 
     expect(getConfig().generatedReadTools).toEqual({ enabled: true, operationIds: ['getAvatar'] });
     expect(getConfig().generatedWriteTools).toEqual({
       enabled: true,
       operationIds: ['selectAvatar'],
     });
-
-    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   it('supports legacy generated tool disable config keys', () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrchat-mcp-config-'));
-    const filePath = path.join(tempDir, 'config.json');
-    fs.writeFileSync(
-      filePath,
-      JSON.stringify(
-        {
-          generatedReadTools: { disable: true },
-          generatedWriteTools: { disable: false, operationIds: ['selectAvatar'] },
-        },
-        null,
-        2
-      ),
-      'utf8'
-    );
-    setEnv('VRCHAT_MCP_CONFIG_FILE', filePath);
+    useConfigFile({
+      generatedReadTools: { disable: true },
+      generatedWriteTools: { disable: false, operationIds: ['selectAvatar'] },
+    });
 
     expect(getConfig().generatedReadTools).toEqual({ enabled: false, operationIds: [] });
     expect(getConfig().generatedWriteTools).toEqual({
       enabled: true,
       operationIds: ['selectAvatar'],
     });
-
-    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   it('lets generated tool env overrides supersede legacy disable config keys', () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrchat-mcp-config-'));
-    const filePath = path.join(tempDir, 'config.json');
-    fs.writeFileSync(
-      filePath,
-      JSON.stringify(
-        {
-          generatedReadTools: { disable: true },
-          generatedWriteTools: { disable: false },
-        },
-        null,
-        2
-      ),
-      'utf8'
-    );
-    setEnv('VRCHAT_MCP_CONFIG_FILE', filePath);
+    useConfigFile({
+      generatedReadTools: { disable: true },
+      generatedWriteTools: { disable: false },
+    });
     setEnv('VRCHAT_MCP_DISABLE_GENERATED_READ_TOOLS', 'false');
     setEnv('VRCHAT_MCP_DISABLE_GENERATED_WRITE_TOOLS', 'true');
 
     expect(getConfig().generatedReadTools.enabled).toBe(true);
     expect(getConfig().generatedWriteTools.enabled).toBe(false);
-
-    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   it('throws on invalid env values', () => {

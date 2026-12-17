@@ -1,24 +1,12 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ZodTypeAny } from 'zod';
-import { callReadOperation } from '../../core/readTools.js';
+import { callReadOperation, type ReadToolOptions } from '../../core/readTools.js';
 import { ReadToolOutputSchema } from '../../schemas/read.js';
 import { toolName } from '../../utils/toolNames.js';
 import { readOnlyToolAnnotations } from '../../utils/toolAnnotations.js';
 import { textContent, toolError } from '../../utils/toolResponses.js';
 
-export interface ReadToolOptions {
-  fields?: string[];
-  compact?: boolean;
-  maxArrayLength?: number;
-  includeMeta?: boolean;
-  page?: {
-    enabled?: boolean;
-    size?: number;
-    maxPages?: number;
-    maxItems?: number;
-    offset?: number;
-  };
-}
+export type { ReadToolOptions };
 
 export function splitReadArgs(args: unknown): {
   params: Record<string, unknown>;

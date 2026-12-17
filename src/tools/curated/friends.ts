@@ -17,7 +17,7 @@ import {
 } from '../../services/friends/index.js';
 import { readOnlyToolAnnotations } from '../../utils/toolAnnotations.js';
 import { toolName } from '../../utils/toolNames.js';
-import { textContent, toolError } from '../../utils/toolResponses.js';
+import { toolError, toolResult, withToolErrors } from '../../utils/toolResponses.js';
 
 function summarizeFriend(friend: Record<string, unknown>): Record<string, unknown> {
   const userId =
@@ -57,112 +57,82 @@ export function registerCuratedFriendTools(server: McpServer): void {
       outputSchema: FriendSearchOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const query = String(args?.query ?? '').trim();
-        if (!query) return toolError('query is required');
+    withToolErrors(async (args) => {
+      const query = String(args?.query ?? '').trim();
+      if (!query) return toolError('query is required');
 
-        const result = await searchFriends({ ...(args ?? {}), query });
-        const payload = {
-          query,
-          includeOffline: result.includeOffline,
-          totalFriends: result.totalFriends,
-          matches: result.matches,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    },
+      const result = await searchFriends({ ...(args ?? {}), query });
+      return toolResult({
+        query,
+        includeOffline: result.includeOffline,
+        totalFriends: result.totalFriends,
+        matches: result.matches,
+      });
+    })
   );
 
   server.registerTool(
     toolName('vrchat.friends.list'),
     {
-      description:
-        'List online friends. Set includeOffline for all.',
+      description: 'List online friends. Set includeOffline for all.',
       inputSchema: FriendsListInputSchema,
       outputSchema: FriendsListOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const result = await listFriends(args ?? {});
-        const detailLevel = args?.detailLevel === 'full' ? 'full' : 'summary';
-        const friends =
-          detailLevel === 'full'
-            ? result.friends
-            : result.friends.map((friend) => summarizeFriend(friend));
+    withToolErrors(async (args) => {
+      const result = await listFriends(args ?? {});
+      const detailLevel = args?.detailLevel === 'full' ? 'full' : 'summary';
+      const friends =
+        detailLevel === 'full'
+          ? result.friends
+          : result.friends.map((friend) => summarizeFriend(friend));
 
-        const payload = {
-          includeOffline: result.includeOffline,
-          pageSize: result.pageSize,
-          maxPages: result.maxPages,
-          maxItems: result.maxItems,
-          totalFriends: result.friends.length,
-          truncated: result.meta.truncated,
-          stale: result.meta.stale,
-          segments: result.meta.segments,
-          detailLevel,
-          friends,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    },
+      return toolResult({
+        includeOffline: result.includeOffline,
+        pageSize: result.pageSize,
+        maxPages: result.maxPages,
+        maxItems: result.maxItems,
+        totalFriends: result.friends.length,
+        truncated: result.meta.truncated,
+        stale: result.meta.stale,
+        segments: result.meta.segments,
+        detailLevel,
+        friends,
+      });
+    })
   );
 
   server.registerTool(
     toolName('vrchat.friends.overview'),
     {
-      description:
-        'Summarize friends by status and location with enriched world/group info.',
+      description: 'Summarize friends by status and location with enriched world/group info.',
       inputSchema: FriendsOverviewInputSchema,
       outputSchema: FriendsOverviewOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const result = await getFriendsOverview(args ?? {});
-        const payload = {
-          includeOffline: result.includeOffline,
-          statusFilter: result.statusFilter,
-          minInstanceUserCount: result.minInstanceUserCount,
-          instanceDetailLevel: result.instanceDetailLevel,
-          totalFriends: result.totalFriends,
-          onlineCount: result.onlineCount,
-          offlineCount: result.offlineCount,
-          statusCounts: result.statusCounts,
-          maxLocations: result.maxLocations,
-          totalLocations: result.totalLocations,
-          returnedLocations: result.returnedLocations,
-          omittedLocations: result.omittedLocations,
-          locationsTruncated: result.locationsTruncated,
-          totals: result.totals,
-          locations: result.locations,
-          truncated: result.meta.truncated,
-          stale: result.meta.stale,
-          segments: result.meta.segments,
-        };
-
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    },
+    withToolErrors(async (args) => {
+      const result = await getFriendsOverview(args ?? {});
+      return toolResult({
+        includeOffline: result.includeOffline,
+        statusFilter: result.statusFilter,
+        minInstanceUserCount: result.minInstanceUserCount,
+        instanceDetailLevel: result.instanceDetailLevel,
+        totalFriends: result.totalFriends,
+        onlineCount: result.onlineCount,
+        offlineCount: result.offlineCount,
+        statusCounts: result.statusCounts,
+        maxLocations: result.maxLocations,
+        totalLocations: result.totalLocations,
+        returnedLocations: result.returnedLocations,
+        omittedLocations: result.omittedLocations,
+        locationsTruncated: result.locationsTruncated,
+        totals: result.totals,
+        locations: result.locations,
+        truncated: result.meta.truncated,
+        stale: result.meta.stale,
+        segments: result.meta.segments,
+      });
+    })
   );
 
   server.registerTool(
@@ -174,40 +144,31 @@ export function registerCuratedFriendTools(server: McpServer): void {
       outputSchema: FriendDetailsOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const name = typeof args?.name === 'string' ? args.name : undefined;
-        const userId = typeof args?.userId === 'string' ? args.userId : undefined;
+    withToolErrors(async (args) => {
+      const name = typeof args?.name === 'string' ? args.name : undefined;
+      const userId = typeof args?.userId === 'string' ? args.userId : undefined;
 
-        if (!name && !userId) {
-          return toolError('Provide name or userId.');
-        }
-
-        const result = await getFriendDetails(args ?? {});
-        if (!result.ok) {
-          return toolError(result.reason, {
-            status: result.status,
-            message: result.reason,
-            nextSteps: result.nextSteps,
-          });
-        }
-
-        const payload = {
-          friend: result.friend,
-          profile: result.profile,
-          location: result.location,
-          instance: result.instance,
-          world: result.world,
-          group: result.group,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
+      if (!name && !userId) {
+        return toolError('Provide name or userId.');
       }
-    },
+
+      const result = await getFriendDetails(args ?? {});
+      if (!result.ok) {
+        return toolError(result.reason, {
+          status: result.status,
+          message: result.reason,
+          nextSteps: result.nextSteps,
+        });
+      }
+
+      return toolResult({
+        friend: result.friend,
+        profile: result.profile,
+        location: result.location,
+        instance: result.instance,
+        world: result.world,
+        group: result.group,
+      });
+    })
   );
 }

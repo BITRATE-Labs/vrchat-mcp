@@ -94,11 +94,7 @@ describe('friends curated service', () => {
 
   it('searches friends by name and enforces max results', async () => {
     vi.mocked(fetchFriends).mockResolvedValue([{ id: 'u1' }, { id: 'u2' }]);
-    vi.mocked(searchFriendsByName).mockReturnValue([
-      { id: 'u1' },
-      { id: 'u2' },
-      { id: 'u3' },
-    ]);
+    vi.mocked(searchFriendsByName).mockReturnValue([{ id: 'u1' }, { id: 'u2' }, { id: 'u3' }]);
 
     const result = await searchFriends({ query: 'na', includeOffline: false, maxResults: 2 });
     expect(fetchFriends).toHaveBeenCalledWith({
@@ -230,13 +226,12 @@ describe('friends curated service', () => {
     expect(getGroupProfile).toHaveBeenCalledTimes(1);
   });
 
-  it('filters by status', async () => {
+  function mockFriendsInInstances(
+    friends: { id: string; displayName: string; status: 'active' | 'busy'; location: string }[]
+  ) {
     vi.mocked(fetchFriendsWithMeta).mockResolvedValue({
-      friends: [
-        { id: 'u1', displayName: 'A', status: 'active', location: 'wrld_1:inst' },
-        { id: 'u2', displayName: 'B', status: 'busy', location: 'wrld_2:inst' },
-      ],
-      meta: { segments: [], truncated: false, total: 2, stale: false },
+      friends,
+      meta: { segments: [], truncated: false, total: friends.length, stale: false },
     });
     vi.mocked(parseLocation).mockImplementation((raw?: string) => ({
       raw: raw ?? null,
@@ -244,6 +239,13 @@ describe('friends curated service', () => {
       worldId: raw?.split(':')[0],
       instanceId: raw?.split(':')[1],
     }));
+  }
+
+  it('filters by status', async () => {
+    mockFriendsInInstances([
+      { id: 'u1', displayName: 'A', status: 'active', location: 'wrld_1:inst' },
+      { id: 'u2', displayName: 'B', status: 'busy', location: 'wrld_2:inst' },
+    ]);
     vi.mocked(getInstanceDetails).mockResolvedValue({
       instance: { id: 'inst', world: { name: 'Mock World' }, userCount: 7 },
       stale: false,
@@ -258,19 +260,10 @@ describe('friends curated service', () => {
   });
 
   it('filters locations by min instance user count', async () => {
-    vi.mocked(fetchFriendsWithMeta).mockResolvedValue({
-      friends: [
-        { id: 'u1', displayName: 'A', status: 'active', location: 'wrld_1:inst' },
-        { id: 'u2', displayName: 'B', status: 'active', location: 'wrld_2:inst' },
-      ],
-      meta: { segments: [], truncated: false, total: 2, stale: false },
-    });
-    vi.mocked(parseLocation).mockImplementation((raw?: string) => ({
-      raw: raw ?? null,
-      type: 'instance',
-      worldId: raw?.split(':')[0],
-      instanceId: raw?.split(':')[1],
-    }));
+    mockFriendsInInstances([
+      { id: 'u1', displayName: 'A', status: 'active', location: 'wrld_1:inst' },
+      { id: 'u2', displayName: 'B', status: 'active', location: 'wrld_2:inst' },
+    ]);
     vi.mocked(getInstanceDetails).mockImplementation((worldId: string) => {
       if (worldId === 'wrld_1') {
         return { instance: { id: 'inst', userCount: 2 }, stale: false };
@@ -287,20 +280,11 @@ describe('friends curated service', () => {
   });
 
   it('limits overview locations and reports omitted count', async () => {
-    vi.mocked(fetchFriendsWithMeta).mockResolvedValue({
-      friends: [
-        { id: 'u1', displayName: 'A', status: 'active', location: 'wrld_1:inst' },
-        { id: 'u2', displayName: 'B', status: 'active', location: 'wrld_2:inst' },
-        { id: 'u3', displayName: 'C', status: 'active', location: 'wrld_3:inst' },
-      ],
-      meta: { segments: [], truncated: false, total: 3, stale: false },
-    });
-    vi.mocked(parseLocation).mockImplementation((raw?: string) => ({
-      raw: raw ?? null,
-      type: 'instance',
-      worldId: raw?.split(':')[0],
-      instanceId: raw?.split(':')[1],
-    }));
+    mockFriendsInInstances([
+      { id: 'u1', displayName: 'A', status: 'active', location: 'wrld_1:inst' },
+      { id: 'u2', displayName: 'B', status: 'active', location: 'wrld_2:inst' },
+      { id: 'u3', displayName: 'C', status: 'active', location: 'wrld_3:inst' },
+    ]);
     vi.mocked(getInstanceDetails).mockResolvedValue({
       instance: { id: 'inst', userCount: 7 },
       stale: false,
@@ -329,7 +313,7 @@ describe('friends curated service', () => {
     vi.mocked(getInstanceDetails).mockRejectedValue(new Error('boom'));
 
     await expect(getFriendsOverview({ minInstanceUserCount: 5 })).rejects.toThrow(
-      /Failed to fetch instance/,
+      /Failed to fetch instance/
     );
   });
 });

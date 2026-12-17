@@ -1,5 +1,5 @@
 import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { getConfig } from '../../../config/index.js';
+import { vrcxOptions } from './options.js';
 import {
   VrcxRecentInstanceSessionsInputSchema,
   VrcxRecentInstanceSessionsOutputSchema,
@@ -12,85 +12,56 @@ import {
 } from '../../../services/vrcx/index.js';
 import { readOnlyToolAnnotations } from '../../../utils/toolAnnotations.js';
 import { toolName } from '../../../utils/toolNames.js';
-import { textContent, toolError } from '../../../utils/toolResponses.js';
+import { toolError, toolResult, withToolErrors } from '../../../utils/toolResponses.js';
+
+function recentWindow(result: { from: string; limit: number; total: number; truncated: boolean }) {
+  const { from, limit, total, truncated } = result;
+  return { from, limit, total, truncated };
+}
 
 export function registerVrcxGamelogTools(server: McpServer): void {
   server.registerTool(
     toolName('vrcx.gamelog.world_visits.recent'),
     {
-      description:
-        'List recent world visits from VRCX.',
+      description: 'List recent world visits from VRCX.',
       inputSchema: VrcxRecentWorldVisitsInputSchema,
       outputSchema: VrcxRecentWorldVisitsOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = VrcxRecentWorldVisitsInputSchema.parse(args ?? {});
-        const config = getConfig();
-        const result = await listRecentWorldVisits({
-          enabled: config.vrcx.enabled,
-          databasePath: config.vrcx.databasePath,
-          worldDbPath: config.vrcx.worldDbPath,
-          daysBack: input.daysBack,
-          limit: input.limit,
-        });
-        if (!result.ok) return toolError(result.reason, result);
-        const payload = {
-          from: result.from,
-          limit: result.limit,
-          total: result.total,
-          truncated: result.truncated,
-          visits: result.visits,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    withToolErrors(async (args) => {
+      const input = VrcxRecentWorldVisitsInputSchema.parse(args ?? {});
+      const result = await listRecentWorldVisits({
+        ...vrcxOptions(),
+        ...input,
+      });
+      if (!result.ok) return toolError(result.reason, result);
+      return toolResult({
+        ...recentWindow(result),
+        visits: result.visits,
+      });
+    })
   );
 
   server.registerTool(
     toolName('vrcx.instances.recent'),
     {
-      description:
-        'List recent VRCX sessions from OnPlayerLeft entries.',
+      description: 'List recent VRCX sessions from OnPlayerLeft entries.',
       inputSchema: VrcxRecentInstanceSessionsInputSchema,
       outputSchema: VrcxRecentInstanceSessionsOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = VrcxRecentInstanceSessionsInputSchema.parse(args ?? {});
-        const config = getConfig();
-        const result = await listRecentInstanceSessionsForActiveUser({
-          enabled: config.vrcx.enabled,
-          databasePath: config.vrcx.databasePath,
-          worldDbPath: config.vrcx.worldDbPath,
-          daysBack: input.daysBack,
-          limit: input.limit,
-        });
-        if (!result.ok) return toolError(result.reason, result);
-        const payload = {
-          from: result.from,
-          limit: result.limit,
-          total: result.total,
-          truncated: result.truncated,
-          activeUserId: result.activeUserId,
-          sessions: result.sessions,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    withToolErrors(async (args) => {
+      const input = VrcxRecentInstanceSessionsInputSchema.parse(args ?? {});
+      const result = await listRecentInstanceSessionsForActiveUser({
+        ...vrcxOptions(),
+        ...input,
+      });
+      if (!result.ok) return toolError(result.reason, result);
+      return toolResult({
+        ...recentWindow(result),
+        activeUserId: result.activeUserId,
+        sessions: result.sessions,
+      });
+    })
   );
 }

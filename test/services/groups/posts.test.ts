@@ -228,19 +228,23 @@ describe('group posts service', () => {
       expect(callOperation).not.toHaveBeenCalled();
     });
 
+    function replacementPost() {
+      return {
+        postId: POST_ID,
+        title: 'Doors closed',
+        text: 'That is a wrap.',
+        visibility: 'group' as const,
+        sendNotification: false,
+      };
+    }
+
     it('preserves roleIds and imageId even when the caller supplies a full body', async () => {
       // Regression: a full body used to skip the lookup, so the replacing PUT dropped
       // roleIds and imageId and widened a role-restricted post to the whole group.
       mockPostsPage([EXISTING_POST]);
       vi.mocked(callOperation).mockResolvedValueOnce({ url: 'u', data: EXISTING_POST });
 
-      const result = await updateGroupPost(GROUP_ID, {
-        postId: POST_ID,
-        title: 'Doors closed',
-        text: 'That is a wrap.',
-        visibility: 'group',
-        sendNotification: false,
-      });
+      const result = await updateGroupPost(GROUP_ID, replacementPost());
 
       expect(callReadOperation).toHaveBeenCalled();
       expect(result.mergedFromExisting).toBe(true);
@@ -275,13 +279,7 @@ describe('group posts service', () => {
       }
       vi.mocked(callOperation).mockResolvedValueOnce({ url: 'u', data: EXISTING_POST });
 
-      const result = await updateGroupPost(GROUP_ID, {
-        postId: POST_ID,
-        title: 'Doors closed',
-        text: 'That is a wrap.',
-        visibility: 'group',
-        sendNotification: false,
-      });
+      const result = await updateGroupPost(GROUP_ID, replacementPost());
 
       expect(result.mergedFromExisting).toBe(false);
       expect(wireBody()).toEqual({
@@ -327,7 +325,7 @@ describe('group posts service', () => {
       });
     });
 
-    it('defaults to not re-notifying members on a merged edit', async () => {
+    async function fixTypo() {
       mockPostsPage([EXISTING_POST]);
       vi.mocked(callOperation).mockResolvedValueOnce({ url: 'u', data: EXISTING_POST });
 
@@ -336,20 +334,17 @@ describe('group posts service', () => {
         text: 'Fixed typo.',
         sendNotification: false,
       });
+    }
+
+    it('defaults to not re-notifying members on a merged edit', async () => {
+      await fixTypo();
 
       expect(lastWriteCall()?.body).toMatchObject({ sendNotification: false });
     });
 
     it('reads through the API rather than the cached post list', async () => {
       const cached = vi.spyOn(cacheManager, 'getOrSetStale');
-      mockPostsPage([EXISTING_POST]);
-      vi.mocked(callOperation).mockResolvedValueOnce({ url: 'u', data: EXISTING_POST });
-
-      await updateGroupPost(GROUP_ID, {
-        postId: POST_ID,
-        text: 'Fixed typo.',
-        sendNotification: false,
-      });
+      await fixTypo();
 
       expect(cached).not.toHaveBeenCalled();
       cached.mockRestore();
@@ -357,14 +352,7 @@ describe('group posts service', () => {
 
     it('walks pages until it finds the post', async () => {
       mockPostsPage(filledPage());
-      mockPostsPage([EXISTING_POST]);
-      vi.mocked(callOperation).mockResolvedValueOnce({ url: 'u', data: EXISTING_POST });
-
-      await updateGroupPost(GROUP_ID, {
-        postId: POST_ID,
-        text: 'Fixed typo.',
-        sendNotification: false,
-      });
+      await fixTypo();
 
       expect(vi.mocked(callReadOperation).mock.calls[1]?.[1]).toMatchObject({
         offset: GROUP_POST_LOOKUP_PAGE_SIZE,
@@ -415,13 +403,7 @@ describe('group posts service', () => {
       await listGroupPosts(GROUP_ID, {});
       expect(vi.mocked(callReadOperation).mock.calls.length).toBe(readsAfterFirstList);
 
-      mockPostsPage([EXISTING_POST]);
-      vi.mocked(callOperation).mockResolvedValueOnce({ url: 'u', data: EXISTING_POST });
-      await updateGroupPost(GROUP_ID, {
-        postId: POST_ID,
-        text: 'Fixed typo.',
-        sendNotification: false,
-      });
+      await fixTypo();
 
       // The write dropped the cached list, so this refetches and sees the new text.
       mockPostsPage([{ ...EXISTING_POST, text: 'Fixed typo.' }]);

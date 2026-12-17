@@ -15,3 +15,22 @@ export function toolError(message: string, payload?: Record<string, unknown>) {
     content: textContent(text),
   };
 }
+
+export function toolResult(payload: object) {
+  return {
+    content: textContent(JSON.stringify(payload, null, 2)),
+    structuredContent: payload as Record<string, unknown>,
+  };
+}
+
+type ToolResponse = ReturnType<typeof toolResult> | ReturnType<typeof toolError>;
+
+export function withToolErrors<T>(run: (args: T) => Promise<ToolResponse>) {
+  return async (args: T) => {
+    try {
+      return await run(args);
+    } catch (err) {
+      return toolError(err instanceof Error ? err.message : 'Unknown error');
+    }
+  };
+}

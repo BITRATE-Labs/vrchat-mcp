@@ -130,61 +130,64 @@ describe.sequential('auth login server', () => {
     expect(body).toContain('Password');
   });
 
-  it('returns a validation error when credentials are missing', async () => {
+  async function loginForm() {
     const authManager = await getAuthManager();
     const { url } = await authManager.startLoginServer();
     const parsed = new URL(url);
     parsed.pathname = '/submit';
+    return { authManager, url, parsed };
+  }
 
-    const res = await fetch(parsed.toString(), {
+  function mockChallenge(kind: 'totp' | 'emailOtp', ...verification: MockFetchEntry[]) {
+    globalThis.fetch = createMockFetch(
+      [
+        {
+          status: 200,
+          json: { requiresTwoFactorAuth: [kind] },
+          cookies: ['auth=token; Domain=vrchat.cloud; Path=/'],
+        },
+        ...verification,
+      ],
+      realFetch
+    );
+  }
+
+  function submitForm(parsed: URL, body: string) {
+    return realFetch(parsed.toString(), {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'username=&password=',
+      body,
     });
+  }
 
-    expect(res.status).toBe(200);
-    const body = await res.text();
-    expect(body).toContain('Username and password are required');
-  });
-
-  it('rejects oversized login submissions', async () => {
-    const authManager = await getAuthManager();
-    const { url } = await authManager.startLoginServer();
-    const parsed = new URL(url);
-    parsed.pathname = '/submit';
-
-    const res = await fetch(parsed.toString(), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: `username=test&password=${'x'.repeat(17_000)}`,
+  for (const [title, form, status, message] of [
+    [
+      'returns a validation error when credentials are missing',
+      'username=&password=',
+      200,
+      'Username and password are required',
+    ],
+    [
+      'rejects oversized login submissions',
+      `username=test&password=${'x'.repeat(17_000)}`,
+      413,
+      'Request body too large',
+    ],
+  ] as const) {
+    it(title, async () => {
+      const { parsed } = await loginForm();
+      const res = await submitForm(parsed, form);
+      expect(res.status).toBe(status);
+      const body = await res.text();
+      expect(body).toContain(message);
     });
-
-    expect(res.status).toBe(413);
-    const body = await res.text();
-    expect(body).toContain('Request body too large');
-  });
+  }
 
   it('prompts for TOTP when required', async () => {
-    const authManager = await getAuthManager();
-    const { url } = await authManager.startLoginServer();
-    const parsed = new URL(url);
-    parsed.pathname = '/submit';
+    const { authManager, parsed } = await loginForm();
+    mockChallenge('totp');
 
-    const queue = [
-      {
-        status: 200,
-        json: { requiresTwoFactorAuth: ['totp'] },
-        cookies: ['auth=token; Domain=vrchat.cloud; Path=/'],
-      },
-    ];
-
-    globalThis.fetch = createMockFetch(queue, realFetch);
-
-    const res = await realFetch(parsed.toString(), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'username=test&password=secret&totp=',
-    });
+    const res = await submitForm(parsed, 'username=test&password=secret&totp=');
 
     const body = await res.text();
     expect(body).toContain('Authenticator code required');
@@ -200,26 +203,10 @@ describe.sequential('auth login server', () => {
   });
 
   it('reset discards pending challenges and old code forms cannot resume them', async () => {
-    const authManager = await getAuthManager();
-    const { url } = await authManager.startLoginServer();
-    const parsed = new URL(url);
-    parsed.pathname = '/submit';
+    const { authManager, parsed } = await loginForm();
+    mockChallenge('totp');
 
-    const queue = [
-      {
-        status: 200,
-        json: { requiresTwoFactorAuth: ['totp'] },
-        cookies: ['auth=token; Domain=vrchat.cloud; Path=/'],
-      },
-    ];
-
-    globalThis.fetch = createMockFetch(queue, realFetch);
-
-    await realFetch(parsed.toString(), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'username=test&password=secret&totp=',
-    });
+    await submitForm(parsed, 'username=test&password=secret&totp=');
 
     expect(authManager.getStatus()).toEqual({ loggedIn: false, pendingTwoFactor: 'totp' });
 
@@ -239,37 +226,16 @@ describe.sequential('auth login server', () => {
   });
 
   it('accepts unified TOTP code input on the original challenge without replaying credentials', async () => {
-    const authManager = await getAuthManager();
-    const { url } = await authManager.startLoginServer();
-    const parsed = new URL(url);
-    parsed.pathname = '/submit';
-
-    const queue = [
-      {
-        status: 200,
-        json: { requiresTwoFactorAuth: ['totp'] },
-        cookies: ['auth=token; Domain=vrchat.cloud; Path=/'],
-      },
-      {
-        status: 200,
-        json: { verified: true },
-        cookies: ['twoFactorAuth=ok; Domain=vrchat.cloud; Path=/'],
-      },
-    ];
-
-    globalThis.fetch = createMockFetch(queue, realFetch);
-
-    await realFetch(parsed.toString(), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'username=test&password=secret&totp=',
+    const { authManager, parsed } = await loginForm();
+    mockChallenge('totp', {
+      status: 200,
+      json: { verified: true },
+      cookies: ['twoFactorAuth=ok; Domain=vrchat.cloud; Path=/'],
     });
 
-    const res = await realFetch(parsed.toString(), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'factorKind=totp&code=123456',
-    });
+    await submitForm(parsed, 'username=test&password=secret&totp=');
+
+    const res = await submitForm(parsed, 'factorKind=totp&code=123456');
 
     const body = await res.text();
     expect(body).toContain('Login successful');
@@ -342,31 +308,14 @@ describe.sequential('auth login server', () => {
   });
 
   it('reports TOTP verification errors', async () => {
-    const authManager = await getAuthManager();
-    const { url } = await authManager.startLoginServer();
-    const parsed = new URL(url);
-    parsed.pathname = '/submit';
-
-    const queue = [
-      {
-        status: 200,
-        json: { requiresTwoFactorAuth: ['totp'] },
-        cookies: ['auth=token; Domain=vrchat.cloud; Path=/'],
-      },
-      {
-        status: 401,
-        json: {},
-        cookies: [],
-      },
-    ];
-
-    globalThis.fetch = createMockFetch(queue, realFetch);
-
-    const res = await realFetch(parsed.toString(), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'username=test&password=secret&totp=123456',
+    const { authManager, parsed } = await loginForm();
+    mockChallenge('totp', {
+      status: 401,
+      json: {},
+      cookies: [],
     });
+
+    const res = await submitForm(parsed, 'username=test&password=secret&totp=123456');
 
     const body = await res.text();
     expect(body).toContain('TOTP verify failed: 401');
@@ -375,26 +324,10 @@ describe.sequential('auth login server', () => {
   });
 
   it('prompts for email OTP when required', async () => {
-    const authManager = await getAuthManager();
-    const { url } = await authManager.startLoginServer();
-    const parsed = new URL(url);
-    parsed.pathname = '/submit';
+    const { authManager, parsed, url } = await loginForm();
+    mockChallenge('emailOtp');
 
-    const queue = [
-      {
-        status: 200,
-        json: { requiresTwoFactorAuth: ['emailOtp'] },
-        cookies: ['auth=token; Domain=vrchat.cloud; Path=/'],
-      },
-    ];
-
-    globalThis.fetch = createMockFetch(queue, realFetch);
-
-    const res = await realFetch(parsed.toString(), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'username=test&password=secret&emailOtp=',
-    });
+    const res = await submitForm(parsed, 'username=test&password=secret&emailOtp=');
 
     const body = await res.text();
     expect(body).toContain('Email verification required');
@@ -406,42 +339,21 @@ describe.sequential('auth login server', () => {
   });
 
   it('reports email OTP verification errors', async () => {
-    const authManager = await getAuthManager();
-    const { url } = await authManager.startLoginServer();
-    const parsed = new URL(url);
-    parsed.pathname = '/submit';
-
-    const queue = [
-      {
-        status: 200,
-        json: { requiresTwoFactorAuth: ['emailOtp'] },
-        cookies: ['auth=token; Domain=vrchat.cloud; Path=/'],
-      },
-      {
-        status: 401,
-        json: {},
-        cookies: [],
-      },
-    ];
-
-    globalThis.fetch = createMockFetch(queue, realFetch);
-
-    const res = await realFetch(parsed.toString(), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'username=test&password=secret&emailOtp=123456',
+    const { parsed } = await loginForm();
+    mockChallenge('emailOtp', {
+      status: 401,
+      json: {},
+      cookies: [],
     });
+
+    const res = await submitForm(parsed, 'username=test&password=secret&emailOtp=123456');
 
     const body = await res.text();
     expect(body).toContain('Email OTP verify failed: 401');
   });
 
   it('reports login failure when status is not 200', async () => {
-    const authManager = await getAuthManager();
-    const { url } = await authManager.startLoginServer();
-    const parsed = new URL(url);
-    parsed.pathname = '/submit';
-
+    const { authManager, parsed } = await loginForm();
     const queue = [
       {
         status: 403,
@@ -452,11 +364,7 @@ describe.sequential('auth login server', () => {
 
     globalThis.fetch = createMockFetch(queue, realFetch);
 
-    const res = await realFetch(parsed.toString(), {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'username=test&password=secret',
-    });
+    const res = await submitForm(parsed, 'username=test&password=secret');
 
     const body = await res.text();
     expect(body).toContain('Login failed: 403');

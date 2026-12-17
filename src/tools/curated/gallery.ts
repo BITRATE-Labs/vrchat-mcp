@@ -12,7 +12,7 @@ import {
   destructiveToolAnnotations,
 } from '../../utils/toolAnnotations.js';
 import { toolName } from '../../utils/toolNames.js';
-import { textContent, toolError } from '../../utils/toolResponses.js';
+import { toolError, toolResult } from '../../utils/toolResponses.js';
 
 export function registerCuratedGalleryTools(server: McpServer): void {
   server.registerTool(
@@ -26,11 +26,7 @@ export function registerCuratedGalleryTools(server: McpServer): void {
     },
     async (args) => {
       try {
-        const payload = await deleteGalleryImage(args);
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload,
-        };
+        return toolResult(await deleteGalleryImage(args));
       } catch (err) {
         return toolError(
           err instanceof Error ? err.message : 'Unknown error',
@@ -42,8 +38,7 @@ export function registerCuratedGalleryTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.gallery.images'),
     {
-      description:
-        'List your full gallery with IDs for attaching images.',
+      description: 'List your full gallery with IDs for attaching images.',
       inputSchema: GalleryImagesInputSchema,
       outputSchema: GalleryImagesOutputSchema,
       annotations: readOnlyToolAnnotations,
@@ -51,11 +46,7 @@ export function registerCuratedGalleryTools(server: McpServer): void {
     async (args) => {
       try {
         GalleryImagesInputSchema.parse(args);
-        const payload = await listGalleryImages();
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload,
-        };
+        return toolResult(await listGalleryImages());
       } catch (err) {
         return toolError(
           err instanceof Error ? err.message : 'Unknown error',

@@ -1,3 +1,4 @@
+import { parseArgList } from './client-options.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -70,27 +71,6 @@ function errorText(response: ToolResponse): string | undefined {
     ?.find((item) => item.type === 'text')
     ?.text?.replace(/\s+/g, ' ')
     .slice(0, 220);
-}
-
-function parseArgList(raw: string | undefined, fallback: string[]): string[] {
-  if (!raw) return fallback;
-  const trimmed = raw.trim();
-  if (!trimmed) return fallback;
-  if (trimmed.startsWith('[')) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) return parsed.map((entry) => String(entry));
-    } catch {
-      // fall through
-    }
-  }
-  if (trimmed.includes(',')) {
-    return trimmed
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter(Boolean);
-  }
-  return trimmed.split(/\s+/).filter(Boolean);
 }
 
 function makeTransport(): StdioClientTransport {

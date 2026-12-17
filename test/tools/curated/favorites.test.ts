@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { FakeServer } from '../../helpers/fake-server.js';
+import { FakeServer, registeredTool } from '../../helpers/fake-server.js';
 
 vi.mock('../../../src/services/favorites/index.js', () => ({
   addFavorite: vi.fn(),
@@ -40,9 +40,7 @@ describe('curated favorite tools', () => {
       page: { pages: 1, items: 1, pageSize: 50, offsetStart: 0, truncated: false },
     });
 
-    const server = new FakeServer();
-    registerCuratedFavoriteTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_favorites');
+    const tool = registeredTool(registerCuratedFavoriteTools, 'vrchat_favorites');
     const result = await tool!.handler({});
 
     expect(listFavorites).toHaveBeenCalledWith(expect.objectContaining({ view: 'favorites' }));
@@ -67,9 +65,7 @@ describe('curated favorite tools', () => {
       avatars: [{ avatarId: 'avtr_1', name: 'Avatar' }],
     });
 
-    const server = new FakeServer();
-    registerCuratedFavoriteTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_favorites');
+    const tool = registeredTool(registerCuratedFavoriteTools, 'vrchat_favorites');
 
     await expect(tool!.handler({ view: 'groups' })).resolves.toMatchObject({
       structuredContent: { total: 1, groups: [{ favoriteGroupId: 'fvgrp_1' }] },
@@ -97,12 +93,14 @@ describe('curated favorite tools', () => {
       favorite: { favoriteRecordId: 'fvrt_1', type: 'world', targetId: 'wrld_1' },
     });
 
-    const server = new FakeServer();
-    registerCuratedFavoriteTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_favorite_add');
+    const tool = registeredTool(registerCuratedFavoriteTools, 'vrchat_favorite_add');
     const result = await tool!.handler({ type: 'world', targetId: 'wrld_1', tags: ['worlds1'] });
 
-    expect(addFavorite).toHaveBeenCalledWith({ type: 'world', targetId: 'wrld_1', tags: ['worlds1'] });
+    expect(addFavorite).toHaveBeenCalledWith({
+      type: 'world',
+      targetId: 'wrld_1',
+      tags: ['worlds1'],
+    });
     expect(result).toMatchObject({
       structuredContent: { status: 'added', favorite: { favoriteRecordId: 'fvrt_1' } },
     });
@@ -111,9 +109,7 @@ describe('curated favorite tools', () => {
   it('removes a favorite by favorite record ID', async () => {
     vi.mocked(removeFavorite).mockResolvedValue({ result: { success: { message: 'deleted' } } });
 
-    const server = new FakeServer();
-    registerCuratedFavoriteTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_favorite_remove');
+    const tool = registeredTool(registerCuratedFavoriteTools, 'vrchat_favorite_remove');
     const result = await tool!.handler({ favoriteRecordId: 'fvrt_1' });
 
     expect(tool?.config.annotations).toMatchObject({ destructiveHint: true });
@@ -122,26 +118,31 @@ describe('curated favorite tools', () => {
   });
 
   it.each(['avatar', 'friend', 'world', 'vrcPlusWorld'] as const)(
-    'routes %s collection discovery without changing the type', async (type) => {
+    'routes %s collection discovery without changing the type',
+    async (type) => {
       vi.mocked(listFavoriteGroups).mockResolvedValue({ groups: [] });
       const server = new FakeServer();
       registerCuratedFavoriteTools(server as unknown as McpServer);
       const tool = server.tools.find((entry) => entry.name === 'vrchat_favorites');
       await tool!.handler({ view: 'groups', type });
       expect(listFavoriteGroups).toHaveBeenCalledWith({ view: 'groups', type });
-    },
+    }
   );
 
   it('routes a VRC+ singular collection through favoriteGroupType', async () => {
     const group = {
-      favoriteGroupId: 'fvgrp_plus', name: 'vrcPlusWorlds1', displayName: 'My worlds', type: 'vrcPlusWorld',
+      favoriteGroupId: 'fvgrp_plus',
+      name: 'vrcPlusWorlds1',
+      displayName: 'My worlds',
+      type: 'vrcPlusWorld',
     };
     vi.mocked(getFavoriteGroup).mockResolvedValue({ group });
-    const server = new FakeServer();
-    registerCuratedFavoriteTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_favorites');
+    const tool = registeredTool(registerCuratedFavoriteTools, 'vrchat_favorites');
     const input = {
-      view: 'group', favoriteGroupType: 'vrcPlusWorld', favoriteGroupName: 'vrcPlusWorlds1', userId: 'usr_test',
+      view: 'group',
+      favoriteGroupType: 'vrcPlusWorld',
+      favoriteGroupName: 'vrcPlusWorlds1',
+      userId: 'usr_test',
     };
     await expect(tool!.handler(input)).resolves.toMatchObject({ structuredContent: { group } });
     expect(getFavoriteGroup).toHaveBeenCalledWith(input);
@@ -149,23 +150,32 @@ describe('curated favorite tools', () => {
 
   it('adds to the selected VRC+ collection and returns distinct record and target IDs', async () => {
     const favorite = {
-      favoriteRecordId: 'fvrt_test', targetId: 'wrld_test', type: 'vrcPlusWorld', tags: ['vrcPlusWorlds1'],
+      favoriteRecordId: 'fvrt_test',
+      targetId: 'wrld_test',
+      type: 'vrcPlusWorld',
+      tags: ['vrcPlusWorlds1'],
     };
     vi.mocked(addFavorite).mockResolvedValue({ favorite });
-    const server = new FakeServer();
-    registerCuratedFavoriteTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_favorite_add');
+    const tool = registeredTool(registerCuratedFavoriteTools, 'vrchat_favorite_add');
     const input = { type: 'vrcPlusWorld', targetId: 'wrld_test', tags: ['vrcPlusWorlds1'] };
-    await expect(tool!.handler(input)).resolves.toMatchObject({ structuredContent: { status: 'added', favorite } });
+    await expect(tool!.handler(input)).resolves.toMatchObject({
+      structuredContent: { status: 'added', favorite },
+    });
     expect(addFavorite).toHaveBeenCalledWith(input);
   });
 
   it.each([
     ['vrchat_favorites', { view: 'favorites', type: 'premiumWorld' }],
     ['vrchat_favorites', { view: 'groups', type: 'premiumWorld' }],
-    ['vrchat_favorites', {
-      view: 'group', favoriteGroupType: 'premiumWorld', favoriteGroupName: 'worlds1', userId: 'usr_test',
-    }],
+    [
+      'vrchat_favorites',
+      {
+        view: 'group',
+        favoriteGroupType: 'premiumWorld',
+        favoriteGroupName: 'worlds1',
+        userId: 'usr_test',
+      },
+    ],
     ['vrchat_favorite_add', { type: 'premiumWorld', targetId: 'wrld_test', tags: ['worlds1'] }],
   ])('rejects unknown favorite types before calling services: %s %j', async (name, input) => {
     const server = new FakeServer();

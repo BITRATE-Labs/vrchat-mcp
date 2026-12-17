@@ -1,5 +1,5 @@
 import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { getConfig } from '../../../config/index.js';
+import { vrcxOptions } from './options.js';
 import {
   VrcxUserRelationshipSessionsInputSchema,
   VrcxUserRelationshipSessionsOutputSchema,
@@ -12,91 +12,65 @@ import {
 } from '../../../services/vrcx/index.js';
 import { readOnlyToolAnnotations } from '../../../utils/toolAnnotations.js';
 import { toolName } from '../../../utils/toolNames.js';
-import { textContent, toolError } from '../../../utils/toolResponses.js';
+import { toolError, toolResult, withToolErrors } from '../../../utils/toolResponses.js';
 
 export function registerVrcxRelationshipTools(server: McpServer): void {
   server.registerTool(
     toolName('vrcx.user.relationship.summary'),
     {
-      description:
-        'Summarize VRCX time together, joins and last seen.',
+      description: 'Summarize VRCX time together, joins and last seen.',
       inputSchema: VrcxUserRelationshipSummaryInputSchema,
       outputSchema: VrcxUserRelationshipSummaryOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = VrcxUserRelationshipSummaryInputSchema.parse(args ?? {});
-        const config = getConfig();
-        const result = await getUserRelationshipSummary({
-          enabled: config.vrcx.enabled,
-          databasePath: config.vrcx.databasePath,
-          worldDbPath: config.vrcx.worldDbPath,
-          userId: input.userId,
-          displayName: input.displayName,
-        });
-        if (!result.ok) return toolError(result.reason, result);
-        const payload = {
-          query: result.query,
-          resolvedBy: result.resolvedBy,
-          resolvedUserId: result.resolvedUserId,
-          displayName: result.displayName,
-          lastSeen: result.lastSeen,
-          joinCount: result.joinCount,
-          timeSpentMs: result.timeSpentMs,
-          timeSpentHours: result.timeSpentHours,
-          hasData: result.hasData,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    withToolErrors(async (args) => {
+      const input = VrcxUserRelationshipSummaryInputSchema.parse(args ?? {});
+      const result = await getUserRelationshipSummary({
+        ...vrcxOptions(),
+        userId: input.userId,
+        displayName: input.displayName,
+      });
+      if (!result.ok) return toolError(result.reason, result);
+      return toolResult({
+        query: result.query,
+        resolvedBy: result.resolvedBy,
+        resolvedUserId: result.resolvedUserId,
+        displayName: result.displayName,
+        lastSeen: result.lastSeen,
+        joinCount: result.joinCount,
+        timeSpentMs: result.timeSpentMs,
+        timeSpentHours: result.timeSpentHours,
+        hasData: result.hasData,
+      });
+    })
   );
 
   server.registerTool(
     toolName('vrcx.user.relationship.sessions'),
     {
-      description:
-        'List recent VRCX sessions shared with a user.',
+      description: 'List recent VRCX sessions shared with a user.',
       inputSchema: VrcxUserRelationshipSessionsInputSchema,
       outputSchema: VrcxUserRelationshipSessionsOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = VrcxUserRelationshipSessionsInputSchema.parse(args ?? {});
-        const config = getConfig();
-        const result = await listUserRelationshipSessions({
-          enabled: config.vrcx.enabled,
-          databasePath: config.vrcx.databasePath,
-          worldDbPath: config.vrcx.worldDbPath,
-          userId: input.userId,
-          displayName: input.displayName,
-          limit: input.limit,
-        });
-        if (!result.ok) return toolError(result.reason, result);
-        const payload = {
-          query: result.query,
-          resolvedBy: result.resolvedBy,
-          resolvedUserId: result.resolvedUserId,
-          total: result.total,
-          limit: result.limit,
-          truncated: result.truncated,
-          sessions: result.sessions,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    withToolErrors(async (args) => {
+      const input = VrcxUserRelationshipSessionsInputSchema.parse(args ?? {});
+      const result = await listUserRelationshipSessions({
+        ...vrcxOptions(),
+        userId: input.userId,
+        displayName: input.displayName,
+        limit: input.limit,
+      });
+      if (!result.ok) return toolError(result.reason, result);
+      return toolResult({
+        query: result.query,
+        resolvedBy: result.resolvedBy,
+        resolvedUserId: result.resolvedUserId,
+        total: result.total,
+        limit: result.limit,
+        truncated: result.truncated,
+        sessions: result.sessions,
+      });
+    })
   );
 }

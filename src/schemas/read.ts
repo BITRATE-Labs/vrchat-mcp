@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AssetQuerySchema, OffsetPageSchema } from '../models/common.js';
 
 export const ReadOptionsSchema = z.object({
   fields: z.array(z.string()).describe('Fields to keep.').optional(),
@@ -28,15 +29,7 @@ export const GeneratedReadToolInputSchema = z
 export const ReadToolOutputSchema = z.object({
   data: z.any(),
   url: z.string().optional(),
-  page: z
-    .object({
-      pages: z.number().int().min(0),
-      items: z.number().int().min(0),
-      pageSize: z.number().int().min(1),
-      offsetStart: z.number().int().min(0),
-      truncated: z.boolean(),
-    })
-    .optional(),
+  page: OffsetPageSchema.optional(),
 });
 
 export const GeneratedReadToolOutputSchema = z
@@ -51,27 +44,14 @@ export const PagingSchema = {
   number: z.number().int().min(1).optional(),
 };
 
+const { featured, sort, order, ...assetFilters } = AssetQuerySchema.shape;
+
 export const WorldCommonQuerySchema = {
-  featured: z.boolean().optional(),
-  sort: z.string().optional(),
-  order: z.string().optional(),
+  featured,
+  sort,
+  order,
   search: z.string().optional(),
-  tag: z.string().optional(),
-  notag: z.string().optional(),
-  releaseStatus: z.string().optional(),
-  maxUnityVersion: z.string().optional(),
-  minUnityVersion: z.string().optional(),
-  platform: z.string().optional(),
+  ...assetFilters,
 };
 
-export const AvatarCommonQuerySchema = {
-  featured: z.boolean().optional(),
-  sort: z.string().optional(),
-  order: z.string().optional(),
-  tag: z.string().optional(),
-  notag: z.string().optional(),
-  releaseStatus: z.string().optional(),
-  maxUnityVersion: z.string().optional(),
-  minUnityVersion: z.string().optional(),
-  platform: z.string().optional(),
-};
+export const AvatarCommonQuerySchema = AssetQuerySchema.shape;

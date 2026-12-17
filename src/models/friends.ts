@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { schemas } from '../generated/vrchat-schemas.js';
-import { ApiObjectSchema } from './common.js';
+import { ApiObjectSchema, OffsetPageSchema } from './common.js';
 import { InstanceSummarySchema } from './instances.js';
 
 export const FriendListDetailLevelSchema = z.enum(['summary', 'full']);
@@ -42,13 +42,7 @@ export const FriendSearchOutputSchema = z.object({
   matches: z.array(FriendSearchMatchSchema),
 });
 
-export const FriendsPageSchema = z.object({
-  pages: z.number().int().min(0),
-  items: z.number().int().min(0),
-  pageSize: z.number().int().min(1),
-  offsetStart: z.number().int().min(0),
-  truncated: z.boolean(),
-});
+export const FriendsPageSchema = OffsetPageSchema;
 
 export const FriendsSegmentSchema = z.object({
   offline: z.boolean(),
@@ -79,10 +73,7 @@ export const FriendsListOutputSchema = FriendsListBaseSchema.extend({
   friends: z.array(ApiObjectSchema),
 });
 
-const FriendStatusFilterSchema = z.union([
-  z.string().min(1),
-  z.array(z.string().min(1)).min(1),
-]);
+const FriendStatusFilterSchema = z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]);
 
 export const FriendLocationInfoSchema = z.object({
   raw: z.string().nullable(),
@@ -103,7 +94,7 @@ export const FriendOverviewFriendSchema = z.object({
   status: z.string().optional(),
 });
 
-export const FriendOverviewLocationSchema = FriendLocationInfoSchema.extend({   
+export const FriendOverviewLocationSchema = FriendLocationInfoSchema.extend({
   location: z.string(),
   instance: z.union([InstanceSummarySchema, ApiObjectSchema]).optional(),
   friendCount: z.number().int().min(0),

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ProfileMemoSchema } from './common.js';
 import { schemas } from '../generated/vrchat-schemas.js';
 
 export const VrcxPathSourceSchema = z.enum(['config', 'vrcx_json', 'default', 'unknown']);
@@ -32,8 +33,7 @@ export const VrcxUserMemoInputSchema = z.strictObject({
 
 export const VrcxUserMemoOutputSchema = z.object({
   userId: schemas.UserID,
-  editedAt: z.string().nullable(),
-  memo: z.string().nullable(),
+  ...ProfileMemoSchema.shape,
 });
 
 export const VrcxWorldMemoInputSchema = z.strictObject({
@@ -42,8 +42,7 @@ export const VrcxWorldMemoInputSchema = z.strictObject({
 
 export const VrcxWorldMemoOutputSchema = z.object({
   worldId: schemas.WorldID,
-  editedAt: z.string().nullable(),
-  memo: z.string().nullable(),
+  ...ProfileMemoSchema.shape,
 });
 
 export const VrcxAvatarMemoInputSchema = z.strictObject({
@@ -52,8 +51,7 @@ export const VrcxAvatarMemoInputSchema = z.strictObject({
 
 export const VrcxAvatarMemoOutputSchema = z.object({
   avatarId: schemas.AvatarID,
-  editedAt: z.string().nullable(),
-  memo: z.string().nullable(),
+  ...ProfileMemoSchema.shape,
 });
 
 export const VrcxRecentWorldVisitsInputSchema = z.strictObject({
@@ -82,10 +80,7 @@ export const VrcxRecentWorldVisitsOutputSchema = z.object({
   visits: z.array(VrcxWorldVisitSchema),
 });
 
-export const VrcxRecentInstanceSessionsInputSchema = z.strictObject({
-  daysBack: z.number().int().min(1).max(365).optional(),
-  limit: z.number().int().min(1).max(1000).optional(),
-});
+export const VrcxRecentInstanceSessionsInputSchema = VrcxRecentWorldVisitsInputSchema;
 
 export const VrcxInstanceSessionSchema = z.object({
   rowId: z.number().int(),
@@ -130,11 +125,10 @@ export const VrcxUserRelationshipSummaryOutputSchema = z.object({
   hasData: z.boolean(),
 });
 
-export const VrcxUserRelationshipSessionsInputSchema = z.strictObject({
-  userId: schemas.UserID.optional(),
-  displayName: z.string().min(1).optional(),
-  limit: z.number().int().min(1).max(500).optional(),
-});
+export const VrcxUserRelationshipSessionsInputSchema =
+  VrcxUserRelationshipSummaryInputSchema.extend({
+    limit: z.number().int().min(1).max(500).optional(),
+  });
 
 export const VrcxUserRelationshipSessionsOutputSchema = z.object({
   query: z.object({
@@ -147,18 +141,7 @@ export const VrcxUserRelationshipSessionsOutputSchema = z.object({
   limit: z.number().int().min(1),
   truncated: z.boolean(),
   sessions: z.array(
-    z.object({
-      rowId: z.number().int(),
-      location: z.string(),
-      joinTime: z.string().nullable(),
-      leaveTime: z.string(),
-      durationMs: z.number().int().min(0),
-      worldId: schemas.WorldID.optional(),
-      worldName: z.string().optional(),
-      groupName: z.string().nullable().optional(),
-      groupId: schemas.GroupID.optional(),
-      accessType: z.string().optional(),
-      region: z.string().optional(),
+    VrcxInstanceSessionSchema.extend({
       displayName: z.string().optional(),
     })
   ),

@@ -1,3 +1,4 @@
+import { parseLocation } from '../friends/match.js';
 import { logger } from '../../infra/logger.js';
 import { type VrcxDb } from './db.js';
 import { resolveVrcxPaths, type VrcxResolvedPaths } from './paths.js';
@@ -82,8 +83,7 @@ export function toUserPrefix(userId: string): string | null {
 function readConfigValue(db: VrcxDb, key: string): string | null {
   try {
     const row = db.prepare('SELECT value FROM configs WHERE key = ?').get(key) as
-      | { value?: unknown }
-      | undefined;
+      { value?: unknown } | undefined;
     return asString(row?.value);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -102,11 +102,15 @@ export function getDatabaseVersion(db: VrcxDb): number | null {
   return asInt(readConfigValue(db, 'config:vrcx_databaseversion'));
 }
 
-export function resolveDbOrError(input: {
+export interface VrcxOptions {
   enabled: boolean;
   databasePath?: string;
   worldDbPath?: string;
-}): { ok: true; paths: VrcxResolvedPaths; dbPath: string } | VrcxServiceError {
+}
+
+export function resolveDbOrError(
+  input: VrcxOptions
+): { ok: true; paths: VrcxResolvedPaths; dbPath: string } | VrcxServiceError {
   if (!input.enabled) return disabledError();
   const paths = resolveVrcxPaths({
     databasePath: input.databasePath,
@@ -227,4 +231,58 @@ export function resolveTarget(
     displayName: null,
     where: { kind: 'none' },
   };
+}
+
+export interface InstanceSession {
+  rowId: number;
+  location: string;
+  joinTime: string | null;
+  leaveTime: string;
+  durationMs: number;
+  worldId?: string;
+  worldName?: string;
+  groupName?: string | null;
+  groupId?: string;
+  accessType?: string;
+  region?: string;
+}
+
+export function instanceSessions(
+  db: VrcxDb,
+  rows: Record<string, unknown>[],
+  source: 'active' | 'relationship'
+) {
+  const locations = rows
+    .map((row) => asString(row.location))
+    .filter((v): v is string => Boolean(v));
+  const locationInfo = fetchLocationInfoMap(db, locations);
+
+  return rows
+    .map((row) => {
+      const location = asString(row.location);
+      if (!location) return null;
+      const leaveTime = safeIso(row.createdAt) ?? asString(row.createdAt);
+      if (!leaveTime) return null;
+      const durationMs = Math.max(0, asInt(row.durationMs) ?? 0);
+      const joinTime = computeJoinTime(leaveTime, durationMs);
+      const parsed = parseLocation(location);
+      const meta = locationInfo.get(location);
+      return {
+        rowId: asInt(row.rowId) ?? 0,
+        location,
+        joinTime,
+        leaveTime,
+        durationMs,
+        worldId: meta?.worldId ?? parsed.worldId,
+        worldName: meta?.worldName,
+        groupName: meta?.groupName ?? null,
+        groupId: parsed.groupId,
+        accessType: parsed.accessType,
+        region: parsed.region,
+        ...(source === 'relationship'
+          ? { displayName: asString(row.displayName) ?? undefined }
+          : {}),
+      };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
 }

@@ -24,7 +24,6 @@ import {
   GroupSearchOutputSchema,
 } from '../../models/groups.js';
 import {
-  checkGroupAllowed,
   getGroupEvent,
   getGroupInstancesOverview,
   getGroupNextEvent,
@@ -35,12 +34,15 @@ import {
   listGroupMembers,
   listGroupRoles,
   manageGroupRole,
-  resolveGroupId,
   searchGroups,
 } from '../../services/groups/index.js';
-import { destructiveToolAnnotations, readOnlyToolAnnotations } from '../../utils/toolAnnotations.js';
+import {
+  destructiveToolAnnotations,
+  readOnlyToolAnnotations,
+} from '../../utils/toolAnnotations.js';
 import { toolName } from '../../utils/toolNames.js';
-import { textContent, toolError } from '../../utils/toolResponses.js';
+import { resolveToolGroup } from './groupAccess.js';
+import { toolError, toolResult, withToolErrors } from '../../utils/toolResponses.js';
 
 const DEFAULT_GROUP_INSTANCES_MAX = 100;
 
@@ -53,31 +55,22 @@ export function registerCuratedGroupTools(server: McpServer): void {
       outputSchema: GroupSearchOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const query = String(args?.query ?? '').trim();
-        if (!query) return toolError('query is required.');
+    withToolErrors(async (args) => {
+      const query = String(args?.query ?? '').trim();
+      if (!query) return toolError('query is required.');
 
-        const result = await searchGroups({ ...(args ?? {}), query });
-        const payload = {
-          query,
-          pageSize: result.pageSize,
-          maxPages: result.maxPages,
-          totalGroups: result.groups.length,
-          truncated: result.truncated,
-          stale: result.stale,
-          page: result.page,
-          groups: result.groups,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    },
+      const result = await searchGroups({ ...(args ?? {}), query });
+      return toolResult({
+        query,
+        pageSize: result.pageSize,
+        maxPages: result.maxPages,
+        totalGroups: result.groups.length,
+        truncated: result.truncated,
+        stale: result.stale,
+        page: result.page,
+        groups: result.groups,
+      });
+    })
   );
 
   server.registerTool(
@@ -88,41 +81,19 @@ export function registerCuratedGroupTools(server: McpServer): void {
       outputSchema: GroupProfileOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const resolved = await resolveGroupId({
-          groupId: args?.groupId,
-          shortCode: args?.shortCode,
-        });
-        if (!resolved.ok) {
-          return toolError(resolved.reason, {
-            status: resolved.status,
-            message: resolved.reason,
-            nextSteps: resolved.nextSteps,
-          });
-        }
+    withToolErrors(async (args) => {
+      const resolved = await resolveToolGroup(args, 'read');
+      if (!resolved.ok) return resolved.error;
 
-        const { group, stale } = await getGroupProfile(resolved.groupId);
-        const shaped = shapeReadData(group, {
-          fields: args?.fields,
-          compact: args?.compact,
-          maxArrayLength: args?.maxArrayLength,
-        });
+      const { group, stale } = await getGroupProfile(resolved.groupId);
+      const shaped = shapeReadData(group, args);
 
-        const payload = {
-          groupId: resolved.groupId,
-          stale,
-          group: shaped,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    },
+      return toolResult({
+        groupId: resolved.groupId,
+        stale,
+        group: shaped,
+      });
+    })
   );
 
   server.registerTool(
@@ -134,36 +105,18 @@ export function registerCuratedGroupTools(server: McpServer): void {
       outputSchema: GroupMembersOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const resolved = await resolveGroupId({
-          groupId: args?.groupId,
-          shortCode: args?.shortCode,
-        });
-        if (!resolved.ok) {
-          return toolError(resolved.reason, {
-            status: resolved.status,
-            message: resolved.reason,
-            nextSteps: resolved.nextSteps,
-          });
-        }
+    withToolErrors(async (args) => {
+      const resolved = await resolveToolGroup(args, 'read');
+      if (!resolved.ok) return resolved.error;
 
-        const { members, ...metadata } = await listGroupMembers(resolved.groupId, args ?? {});
-        const payload = {
-          groupId: resolved.groupId,
-          returnedMembers: members.length,
-          ...metadata,
-          members,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    },
+      const { members, ...metadata } = await listGroupMembers(resolved.groupId, args ?? {});
+      return toolResult({
+        groupId: resolved.groupId,
+        returnedMembers: members.length,
+        ...metadata,
+        members,
+      });
+    })
   );
 
   server.registerTool(
@@ -174,45 +127,23 @@ export function registerCuratedGroupTools(server: McpServer): void {
       outputSchema: GroupRolesOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = GroupRolesInputSchema.parse(args ?? {});
-        if (input.view === 'templates') {
-          const result = await getGroupRoleTemplates();
-          const payload = { view: input.view, templates: result.templates };
-          return {
-            content: textContent(JSON.stringify(payload, null, 2)),
-            structuredContent: payload as Record<string, unknown>,
-          };
-        }
-
-        const resolved = await resolveGroupId({
-          groupId: input.groupId,
-          shortCode: input.shortCode,
-        });
-        if (!resolved.ok) {
-          return toolError(resolved.reason, {
-            status: resolved.status,
-            message: resolved.reason,
-            nextSteps: resolved.nextSteps,
-          });
-        }
-        const result = await listGroupRoles(resolved.groupId);
-        const payload = {
-          view: input.view,
-          groupId: resolved.groupId,
-          totalRoles: result.roles.length,
-          roles: result.roles,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
+    withToolErrors(async (args) => {
+      const input = GroupRolesInputSchema.parse(args ?? {});
+      if (input.view === 'templates') {
+        const result = await getGroupRoleTemplates();
+        return toolResult({ view: input.view, templates: result.templates });
       }
-    },
+
+      const resolved = await resolveToolGroup(input, 'read');
+      if (!resolved.ok) return resolved.error;
+      const result = await listGroupRoles(resolved.groupId);
+      return toolResult({
+        view: input.view,
+        groupId: resolved.groupId,
+        totalRoles: result.roles.length,
+        roles: result.roles,
+      });
+    })
   );
 
   server.registerTool(
@@ -223,41 +154,19 @@ export function registerCuratedGroupTools(server: McpServer): void {
       outputSchema: GroupRolesManageOutputSchema,
       annotations: destructiveToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = GroupRolesManageInputSchema.parse(args);
-        const resolved = await resolveGroupId({
-          groupId: input.groupId,
-          shortCode: input.shortCode,
-        });
-        if (!resolved.ok) {
-          return toolError(resolved.reason, {
-            status: resolved.status,
-            message: resolved.reason,
-            nextSteps: resolved.nextSteps,
-          });
-        }
-        const allowed = checkGroupAllowed(resolved.groupId);
-        if (!allowed.ok) {
-          return toolError(allowed.reason);
-        }
-        const result = await manageGroupRole(resolved.groupId, input);
-        const payload = {
-          action: input.action,
-          groupId: resolved.groupId,
-          userId: 'userId' in input ? input.userId : undefined,
-          groupRoleId: 'groupRoleId' in input ? input.groupRoleId : undefined,
-          ...result,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    },
+    withToolErrors(async (args) => {
+      const input = GroupRolesManageInputSchema.parse(args);
+      const resolved = await resolveToolGroup(input, 'write');
+      if (!resolved.ok) return resolved.error;
+      const result = await manageGroupRole(resolved.groupId, input);
+      return toolResult({
+        action: input.action,
+        groupId: resolved.groupId,
+        userId: 'userId' in input ? input.userId : undefined,
+        groupRoleId: 'groupRoleId' in input ? input.groupRoleId : undefined,
+        ...result,
+      });
+    })
   );
 
   server.registerTool(
@@ -268,47 +177,25 @@ export function registerCuratedGroupTools(server: McpServer): void {
       outputSchema: GroupEventsListOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const resolved = await resolveGroupId({
-          groupId: args?.groupId,
-          shortCode: args?.shortCode,
-        });
-        if (!resolved.ok) {
-          return toolError(resolved.reason, {
-            status: resolved.status,
-            message: resolved.reason,
-            nextSteps: resolved.nextSteps,
-          });
-        }
+    withToolErrors(async (args) => {
+      const resolved = await resolveToolGroup(args, 'read');
+      if (!resolved.ok) return resolved.error;
 
-        const result = await listGroupEvents(resolved.groupId, args ?? {});
-        const shapedEvents = shapeReadData(result.events, {
-          fields: args?.fields,
-          compact: args?.compact,
-          maxArrayLength: args?.maxArrayLength,
-        });
-        const payload = {
-          groupId: resolved.groupId,
-          date: result.date,
-          pageSize: result.pageSize,
-          maxPages: result.maxPages,
-          maxItems: result.maxItems,
-          totalEvents: Array.isArray(result.events) ? result.events.length : 0,
-          truncated: result.truncated,
-          stale: result.stale,
-          page: result.page,
-          events: shapedEvents as unknown[],
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    },
+      const result = await listGroupEvents(resolved.groupId, args ?? {});
+      const shapedEvents = shapeReadData(result.events, args);
+      return toolResult({
+        groupId: resolved.groupId,
+        date: result.date,
+        pageSize: result.pageSize,
+        maxPages: result.maxPages,
+        maxItems: result.maxItems,
+        totalEvents: Array.isArray(result.events) ? result.events.length : 0,
+        truncated: result.truncated,
+        stale: result.stale,
+        page: result.page,
+        events: shapedEvents as unknown[],
+      });
+    })
   );
 
   server.registerTool(
@@ -319,41 +206,19 @@ export function registerCuratedGroupTools(server: McpServer): void {
       outputSchema: GroupEventGetOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const resolved = await resolveGroupId({
-          groupId: args?.groupId,
-          shortCode: args?.shortCode,
-        });
-        if (!resolved.ok) {
-          return toolError(resolved.reason, {
-            status: resolved.status,
-            message: resolved.reason,
-            nextSteps: resolved.nextSteps,
-          });
-        }
+    withToolErrors(async (args) => {
+      const resolved = await resolveToolGroup(args, 'read');
+      if (!resolved.ok) return resolved.error;
 
-        const result = await getGroupEvent(resolved.groupId, args ?? {});
-        const event = shapeReadData(result.event, {
-          fields: args?.fields,
-          compact: args?.compact,
-          maxArrayLength: args?.maxArrayLength,
-        });
-        const payload = {
-          groupId: resolved.groupId,
-          calendarId: args?.calendarId,
-          stale: result.stale,
-          event,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    },
+      const result = await getGroupEvent(resolved.groupId, args ?? {});
+      const event = shapeReadData(result.event, args);
+      return toolResult({
+        groupId: resolved.groupId,
+        calendarId: args?.calendarId,
+        stale: result.stale,
+        event,
+      });
+    })
   );
 
   server.registerTool(
@@ -364,40 +229,18 @@ export function registerCuratedGroupTools(server: McpServer): void {
       outputSchema: GroupEventNextOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const resolved = await resolveGroupId({
-          groupId: args?.groupId,
-          shortCode: args?.shortCode,
-        });
-        if (!resolved.ok) {
-          return toolError(resolved.reason, {
-            status: resolved.status,
-            message: resolved.reason,
-            nextSteps: resolved.nextSteps,
-          });
-        }
+    withToolErrors(async (args) => {
+      const resolved = await resolveToolGroup(args, 'read');
+      if (!resolved.ok) return resolved.error;
 
-        const result = await getGroupNextEvent(resolved.groupId);
-        const event = shapeReadData(result.event, {
-          fields: args?.fields,
-          compact: args?.compact,
-          maxArrayLength: args?.maxArrayLength,
-        });
-        const payload = {
-          groupId: resolved.groupId,
-          stale: result.stale,
-          event,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    },
+      const result = await getGroupNextEvent(resolved.groupId);
+      const event = shapeReadData(result.event, args);
+      return toolResult({
+        groupId: resolved.groupId,
+        stale: result.stale,
+        event,
+      });
+    })
   );
 
   server.registerTool(
@@ -408,49 +251,27 @@ export function registerCuratedGroupTools(server: McpServer): void {
       outputSchema: GroupEventsUpcomingOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const resolved = await resolveGroupId({
-          groupId: args?.groupId,
-          shortCode: args?.shortCode,
-        });
-        if (!resolved.ok) {
-          return toolError(resolved.reason, {
-            status: resolved.status,
-            message: resolved.reason,
-            nextSteps: resolved.nextSteps,
-          });
-        }
+    withToolErrors(async (args) => {
+      const resolved = await resolveToolGroup(args, 'read');
+      if (!resolved.ok) return resolved.error;
 
-        const result = await listGroupEventsUpcoming(resolved.groupId, args ?? {});
-        const shapedEvents = shapeReadData(result.events, {
-          fields: args?.fields,
-          compact: args?.compact,
-          maxArrayLength: args?.maxArrayLength,
-        });
-        const payload = {
-          groupId: resolved.groupId,
-          from: result.from.toISOString(),
-          to: result.to.toISOString(),
-          windowHours: result.windowHours,
-          pageSize: result.pageSize,
-          maxPages: result.maxPages,
-          maxItems: result.maxItems,
-          totalEvents: Array.isArray(result.events) ? result.events.length : 0,
-          truncated: result.truncated,
-          stale: result.stale,
-          segments: result.segments,
-          events: shapedEvents as unknown[],
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    },
+      const result = await listGroupEventsUpcoming(resolved.groupId, args ?? {});
+      const shapedEvents = shapeReadData(result.events, args);
+      return toolResult({
+        groupId: resolved.groupId,
+        from: result.from.toISOString(),
+        to: result.to.toISOString(),
+        windowHours: result.windowHours,
+        pageSize: result.pageSize,
+        maxPages: result.maxPages,
+        maxItems: result.maxItems,
+        totalEvents: Array.isArray(result.events) ? result.events.length : 0,
+        truncated: result.truncated,
+        stale: result.stale,
+        segments: result.segments,
+        events: shapedEvents as unknown[],
+      });
+    })
   );
 
   server.registerTool(
@@ -461,40 +282,22 @@ export function registerCuratedGroupTools(server: McpServer): void {
       outputSchema: GroupInstancesOverviewOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const resolved = await resolveGroupId({
-          groupId: args?.groupId,
-          shortCode: args?.shortCode,
-        });
-        if (!resolved.ok) {
-          return toolError(resolved.reason, {
-            status: resolved.status,
-            message: resolved.reason,
-            nextSteps: resolved.nextSteps,
-          });
-        }
+    withToolErrors(async (args) => {
+      const resolved = await resolveToolGroup(args, 'read');
+      if (!resolved.ok) return resolved.error;
 
-        const maxInstances =
-          typeof args?.maxInstances === 'number'
-            ? Math.floor(args.maxInstances)
-            : DEFAULT_GROUP_INSTANCES_MAX;
-        const result = await getGroupInstancesOverview(resolved.groupId, maxInstances);
-        const payload = {
-          groupId: resolved.groupId,
-          totalInstances: result.instances.length,
-          totalMembers: result.totalMembers,
-          stale: result.stale,
-          instances: result.instances,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    },
+      const maxInstances =
+        typeof args?.maxInstances === 'number'
+          ? Math.floor(args.maxInstances)
+          : DEFAULT_GROUP_INSTANCES_MAX;
+      const result = await getGroupInstancesOverview(resolved.groupId, maxInstances);
+      return toolResult({
+        groupId: resolved.groupId,
+        totalInstances: result.instances.length,
+        totalMembers: result.totalMembers,
+        stale: result.stale,
+        instances: result.instances,
+      });
+    })
   );
 }
