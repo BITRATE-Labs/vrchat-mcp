@@ -371,6 +371,27 @@ async function fetchOptionalStatusPageJson(
   }
 }
 
+function mapIncidents(value: unknown) {
+  return (Array.isArray(value) ? value : [])
+    .map(mapIncident)
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+}
+
+function maintenanceSummary(
+  value: unknown,
+  maxItems: number,
+  kind: 'active' | 'upcoming',
+  notes: string[]
+) {
+  const all = (Array.isArray(value) ? value : [])
+    .map(mapMaintenance)
+    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+  const items = all.slice(0, maxItems);
+  if (items.length < all.length)
+    notes.push(`Showing first ${maxItems} ${kind} maintenance windows.`);
+  return { items, count: all.length };
+}
+
 async function buildStatusPageOverview(
   input: StatusPageOverviewInput
 ): Promise<StatusPageOverviewOutput> {
@@ -416,22 +437,14 @@ async function buildStatusPageOverview(
     notes.push(`Showing first ${maxItems} non-operational components.`);
   }
 
-  const unresolvedAll = (
-    Array.isArray(unresolvedPayload.incidents) ? unresolvedPayload.incidents : []
-  )
-    .map(mapIncident)
-    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+  const unresolvedAll = mapIncidents(unresolvedPayload.incidents);
   const unresolved = unresolvedAll.slice(0, maxItems);
   if (unresolvedAll.length > unresolved.length) {
     notes.push(`Showing first ${maxItems} unresolved incidents.`);
   }
 
   const unresolvedIds = new Set(unresolvedAll.map((incident) => incident.id));
-  const allIncidents = (
-    Array.isArray(allIncidentsPayload.incidents) ? allIncidentsPayload.incidents : []
-  )
-    .map(mapIncident)
-    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+  const allIncidents = mapIncidents(allIncidentsPayload.incidents);
 
   const recentAll = sortByMostRecent(
     allIncidents.filter(
@@ -446,29 +459,18 @@ async function buildStatusPageOverview(
     notes.push(`Showing first ${maxItems} recent incidents.`);
   }
 
-  const activeMaintAll = (
-    Array.isArray(activeMaintPayload.scheduled_maintenances)
-      ? activeMaintPayload.scheduled_maintenances
-      : []
-  )
-    .map(mapMaintenance)
-    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
-  const active = activeMaintAll.slice(0, maxItems);
-  if (activeMaintAll.length > active.length) {
-    notes.push(`Showing first ${maxItems} active maintenance windows.`);
-  }
-
-  const upcomingMaintAll = (
-    Array.isArray(upcomingMaintPayload.scheduled_maintenances)
-      ? upcomingMaintPayload.scheduled_maintenances
-      : []
-  )
-    .map(mapMaintenance)
-    .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
-  const upcoming = upcomingMaintAll.slice(0, maxItems);
-  if (upcomingMaintAll.length > upcoming.length) {
-    notes.push(`Showing first ${maxItems} upcoming maintenance windows.`);
-  }
+  const active = maintenanceSummary(
+    activeMaintPayload.scheduled_maintenances,
+    maxItems,
+    'active',
+    notes
+  );
+  const upcoming = maintenanceSummary(
+    upcomingMaintPayload.scheduled_maintenances,
+    maxItems,
+    'upcoming',
+    notes
+  );
 
   const up = indicator ? indicator === 'none' : nonOperationalAll.length === 0;
 
@@ -495,10 +497,10 @@ async function buildStatusPageOverview(
       recent,
     },
     maintenances: {
-      activeCount: activeMaintAll.length,
-      active,
-      upcomingCount: upcomingMaintAll.length,
-      upcoming,
+      activeCount: active.count,
+      active: active.items,
+      upcomingCount: upcoming.count,
+      upcoming: upcoming.items,
     },
     notes,
   };

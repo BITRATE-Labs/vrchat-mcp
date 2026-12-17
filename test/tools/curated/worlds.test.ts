@@ -1,3 +1,4 @@
+import { mockMemo } from '../../fixtures/vrcx-memo.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { FakeServer } from '../../helpers/fake-server.js';
@@ -115,7 +116,12 @@ describe('curated world tools', () => {
   it('projects only AI labels and supplied disclosure text without fetching world details', async () => {
     vi.mocked(callReadOperationParsed).mockResolvedValueOnce({
       data: [
-        { id: 'wrld_ai', name: 'One', tags: ['ai_assets', 'author_tag_ai', 'ai_code'], aiDisclosure: 'Textures' },
+        {
+          id: 'wrld_ai',
+          name: 'One',
+          tags: ['ai_assets', 'author_tag_ai', 'ai_code'],
+          aiDisclosure: 'Textures',
+        },
         { id: 'wrld_unknown', name: 'Two', tags: ['author_tag_ai'] },
       ],
     });
@@ -124,7 +130,10 @@ describe('curated world tools', () => {
     const tool = server.tools.find((entry) => entry.name === 'vrchat_worlds_search');
     const response = await tool!.handler({ query: 'disclosure', includeAiUsage: true });
     const { worlds } = response.structuredContent as { worlds: Record<string, unknown>[] };
-    expect(worlds[0]).toMatchObject({ aiLabels: ['ai_assets', 'ai_code'], aiDisclosure: 'Textures' });
+    expect(worlds[0]).toMatchObject({
+      aiLabels: ['ai_assets', 'ai_code'],
+      aiDisclosure: 'Textures',
+    });
     expect(worlds[0]).not.toHaveProperty('tags');
     expect(worlds[1].aiLabels).toBeUndefined();
     expect(worlds[1].aiDisclosure).toBeUndefined();
@@ -193,12 +202,7 @@ describe('curated world tools', () => {
     vi.mocked(callReadOperationParsed).mockResolvedValueOnce({
       data: { id: 'wrld_1', name: 'Mock World', description: 'Hidden' },
     });
-    vi.mocked(getVrcxWorldMemo).mockResolvedValue({
-      ok: true,
-      worldId: 'wrld_1',
-      editedAt: '2026-01-01T00:00:00.000Z',
-      memo: 'memo',
-    });
+    vi.mocked(getVrcxWorldMemo).mockResolvedValue(mockMemo({ worldId: 'wrld_1' }, 'memo'));
 
     const server = new FakeServer();
     registerCuratedWorldTools(server as unknown as McpServer);

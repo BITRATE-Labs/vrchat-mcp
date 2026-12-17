@@ -1,20 +1,42 @@
 import OpenAPIBackend, {
   type Context,
+  type HandlerMap,
   type OpenAPIBackend as OpenAPIBackendType,
   type Request as OpenApiRequest,
 } from 'openapi-backend';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { pathToFileURL } from 'node:url';
-import { readFile } from 'node:fs/promises';
-import { z, type ZodType } from 'zod';
-import YAML from 'yaml';
+import {
+  loadSpec,
+  collectOperationIds,
+  collectSecuritySchemes,
+  filterHandlers,
+} from './mock-spec.js';
 import addFormats from 'ajv-formats';
 import type Ajv from 'ajv';
-import { schemas } from '../../src/generated/vrchat-schemas.js';
 import { mockData } from '../fixtures/mock-data/index.js';
 import { mockSchema } from '../fixtures/mock-data/builders.js';
 import type * as MockTypes from './mock-types.js';
+import { parseMockData } from './mock-data.js';
+import {
+  normalizeHeaders,
+  readBody,
+  sendError,
+  sendJson,
+  type ResponseCarrier,
+} from './mock-http.js';
+import {
+  firstValue,
+  parseBoolean,
+  getQueryValue,
+  getParamValue,
+  applyPagination,
+  applyPaginatedList,
+  applyCursorPage,
+  applySearch,
+  parseQuery,
+} from './mock-queries.js';
+export { parseQuery } from './mock-queries.js';
 
 export type { MockServer } from './mock-types.js';
 
@@ -25,221 +47,6 @@ type MockContext = Context<
   Record<string, string | string[]>,
   Record<string, string>
 >;
-interface ResponseValidationContext {
-  response?: unknown;
-  operation?: { operationId?: string };
-  api: {
-    validateResponse: (
-      payload: unknown,
-      operation: { operationId?: string },
-      statusCode: number
-    ) => { errors?: unknown[] };
-  };
-}
-
-type ZodSchema<T> = ZodType<T>;
-
-const ConfigSchema = schemas.APIConfig as ZodSchema<MockTypes.MockConfig>;
-const SystemTimeSchema = z.string() as ZodSchema<MockTypes.MockSystemTime>;
-const UserSchema = schemas.User as ZodSchema<MockTypes.MockUser>;
-const CurrentUserSchema = schemas.CurrentUser as ZodSchema<MockTypes.MockCurrentUser>;
-const FriendSchema = schemas.LimitedUserFriend as ZodSchema<MockTypes.MockFriend>;
-const FriendStatusSchema = schemas.FriendStatus as ZodSchema<MockTypes.MockFriendStatus>;
-const NotificationSchema = schemas.Notification as ZodSchema<MockTypes.MockNotification>;
-const InviteMessageSchema = schemas.InviteMessage as ZodSchema<MockTypes.MockInviteMessage>;
-const WorldSchema = schemas.World as ZodSchema<MockTypes.MockWorld>;
-const FavoritedWorldSchema = schemas.FavoritedWorld as ZodSchema<MockTypes.MockFavoritedWorld>;
-const InstanceSchema = schemas.Instance as ZodSchema<MockTypes.MockInstance>;
-const AvatarSchema = schemas.Avatar as ZodSchema<MockTypes.MockAvatar>;
-const FavoriteSchema = schemas.Favorite as ZodSchema<MockTypes.MockFavorite>;
-const FavoriteGroupSchema = schemas.FavoriteGroup as ZodSchema<MockTypes.MockFavoriteGroup>;
-const FavoriteLimitsSchema = schemas.FavoriteLimits as ZodSchema<MockTypes.MockFavoriteLimits>;
-const GroupSchema = schemas.Group as ZodSchema<MockTypes.MockGroup>;
-const GroupMemberSchema = schemas.GroupMember as ZodSchema<MockTypes.MockGroupMember>;
-const GroupRoleSchema = schemas.GroupRole as ZodSchema<MockTypes.MockGroupRole>;
-const GroupPermissionSchema = schemas.GroupPermission as ZodSchema<MockTypes.MockGroupPermission>;
-const GroupAnnouncementSchema =
-  schemas.GroupAnnouncement as ZodSchema<MockTypes.MockGroupAnnouncement>;
-const GroupPostSchema = schemas.GroupPost as ZodSchema<MockTypes.MockGroupPost>;
-const GroupInstanceSchema = schemas.GroupInstance as ZodSchema<MockTypes.MockGroupInstance>;
-const CalendarEventSchema = schemas.CalendarEvent as ZodSchema<MockTypes.MockCalendarEvent>;
-
-const DEFAULT_SPEC_URL = new URL('../fixtures/spec.yaml', import.meta.url);
-const UNSAFE_QUERY_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
-type ResponseCarrier = ServerResponse & {
-  __mockPayload?: unknown;
-  __mockStatus?: number;
-};
-
-async function loadSpec(specPath?: string | URL): Promise<unknown> {
-  const target =
-    specPath === undefined
-      ? DEFAULT_SPEC_URL
-      : typeof specPath === 'string'
-        ? pathToFileURL(specPath)
-        : specPath;
-
-  return YAML.parse(await readFile(target, 'utf8'));
-}
-
-function collectOperationIds(spec: unknown): Set<string> {
-  const paths = (spec as { paths?: Record<string, Record<string, unknown>> }).paths ?? {};
-  const ids = new Set<string>();
-  for (const pathItem of Object.values(paths)) {
-    for (const operation of Object.values(pathItem)) {
-      const operationId = (operation as { operationId?: unknown }).operationId;
-      if (typeof operationId === 'string') ids.add(operationId);
-    }
-  }
-  return ids;
-}
-
-function collectSecuritySchemes(spec: unknown): Set<string> {
-  const schemes = (spec as { components?: { securitySchemes?: Record<string, unknown> } })
-    .components?.securitySchemes;
-  return new Set(Object.keys(schemes ?? {}));
-}
-
-function filterHandlers(handlers: Record<string, unknown>, operationIds: Set<string>) {
-  const frameworkHandlers = new Set(['notFound', 'validationFail', 'postResponseHandler']);
-  return Object.fromEntries(
-    Object.entries(handlers).filter(([key]) => frameworkHandlers.has(key) || operationIds.has(key))
-  );
-}
-
-function parseArray<T>(schema: ZodSchema<T>, value: unknown, label: string): T[] {
-  try {
-    return schema.array().parse(value ?? []);
-  } catch (err) {
-    throw new Error(`Invalid ${label} data: ${(err as Error).message}`);
-  }
-}
-
-function parseRecordArray<T>(
-  schema: ZodSchema<T>,
-  value: unknown,
-  label: string
-): Record<string, T[]> {
-  if (!value || typeof value !== 'object') {
-    throw new Error(`Invalid ${label} data: expected object.`);
-  }
-  const out: Record<string, T[]> = {};
-  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    out[key] = parseArray(schema, entry, `${label}.${key}`);
-  }
-  return out;
-}
-
-function parseMockData(raw: unknown): MockTypes.MockData {
-  if (!raw || typeof raw !== 'object') {
-    throw new Error('Mock data is missing or invalid.');
-  }
-  const record = raw as Record<string, unknown>;
-
-  const config = ConfigSchema.parse(record.config);
-  const systemTime = SystemTimeSchema.parse(record.systemTime);
-  const currentUser = CurrentUserSchema.parse(record.currentUser);
-  const users = parseArray(UserSchema, record.users, 'users');
-  const friends = parseArray(FriendSchema, record.friends, 'friends');
-  const friendStatuses = (record.friendStatuses ?? {}) as Record<string, unknown>;
-  const parsedFriendStatuses: Record<string, MockTypes.MockFriendStatus> = {};
-  for (const [key, value] of Object.entries(friendStatuses)) {
-    parsedFriendStatuses[key] = FriendStatusSchema.parse(value);
-  }
-  const notifications = parseArray(NotificationSchema, record.notifications, 'notifications');
-  const inviteMessages = parseArray(InviteMessageSchema, record.inviteMessages, 'inviteMessages');
-  const worlds = parseArray(WorldSchema, record.worlds, 'worlds');
-  const favoritedWorlds = parseArray(
-    FavoritedWorldSchema,
-    record.favoritedWorlds,
-    'favoritedWorlds'
-  );
-  const avatars = parseArray(AvatarSchema, record.avatars, 'avatars');
-  const favorites = parseArray(FavoriteSchema, record.favorites, 'favorites');
-  const favoriteGroups = parseArray(FavoriteGroupSchema, record.favoriteGroups, 'favoriteGroups');
-  const favoriteLimits = FavoriteLimitsSchema.parse(record.favoriteLimits);
-
-  const instancesRaw = record.instances;
-  if (!instancesRaw || typeof instancesRaw !== 'object') {
-    throw new Error('Mock instances are missing or invalid.');
-  }
-  const instances: Record<string, MockTypes.MockInstance> = {};
-  for (const [key, value] of Object.entries(instancesRaw as Record<string, unknown>)) {
-    instances[key] = InstanceSchema.parse(value);
-  }
-
-  const instancesByShortName = (record.instancesByShortName ?? {}) as Record<string, string>;
-  const recentLocations = (record.recentLocations ?? []) as string[];
-
-  const groups = parseArray(GroupSchema, record.groups, 'groups');
-  const groupMembers = parseRecordArray(GroupMemberSchema, record.groupMembers, 'groupMembers');
-  const groupRoles = parseRecordArray(GroupRoleSchema, record.groupRoles, 'groupRoles');
-  const groupPermissions = parseRecordArray(
-    GroupPermissionSchema,
-    record.groupPermissions,
-    'groupPermissions'
-  );
-  const groupAnnouncements = parseRecordArray(
-    GroupAnnouncementSchema,
-    record.groupAnnouncements,
-    'groupAnnouncements'
-  );
-  const groupPosts = parseRecordArray(GroupPostSchema, record.groupPosts, 'groupPosts');
-  const groupInstances = parseRecordArray(
-    GroupInstanceSchema,
-    record.groupInstances,
-    'groupInstances'
-  );
-
-  const calendarEvents = parseArray(CalendarEventSchema, record.calendarEvents, 'calendarEvents');
-  const calendarFeatured = parseArray(
-    CalendarEventSchema,
-    record.calendarFeatured,
-    'calendarFeatured'
-  );
-  const calendarFollowed = parseArray(
-    CalendarEventSchema,
-    record.calendarFollowed,
-    'calendarFollowed'
-  );
-  const calendarGroupEvents = parseRecordArray(
-    CalendarEventSchema,
-    record.calendarGroupEvents,
-    'calendarGroupEvents'
-  );
-
-  return {
-    config,
-    systemTime,
-    currentUser,
-    users,
-    friends,
-    friendStatuses: parsedFriendStatuses,
-    notifications,
-    inviteMessages,
-    worlds,
-    favoritedWorlds,
-    avatars,
-    favorites,
-    favoriteGroups,
-    favoriteLimits,
-    instances,
-    instancesByShortName,
-    recentLocations,
-    groups,
-    groupMembers,
-    groupRoles,
-    groupPermissions,
-    groupAnnouncements,
-    groupPosts,
-    groupInstances,
-    calendarEvents,
-    calendarFeatured,
-    calendarFollowed,
-    calendarGroupEvents,
-  };
-}
 
 function toContext(value: unknown): MockContext {
   return value as MockContext;
@@ -247,172 +54,6 @@ function toContext(value: unknown): MockContext {
 
 function toResponse(value: unknown): ServerResponse {
   return value as ServerResponse;
-}
-
-function readBody(req: IncomingMessage): Promise<unknown> {
-  if (!req.method || ['GET', 'HEAD'].includes(req.method)) {
-    return Promise.resolve(undefined);
-  }
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk) => {
-      const safeChunk = chunk as unknown;
-      const buffer = Buffer.isBuffer(safeChunk)
-        ? safeChunk
-        : Buffer.from(typeof safeChunk === 'string' ? safeChunk : String(safeChunk));
-      chunks.push(buffer);
-    });
-    req.on('end', () => {
-      if (chunks.length === 0) {
-        resolve(undefined);
-        return;
-      }
-      const text = Buffer.concat(chunks).toString('utf8');
-      const contentType = req.headers['content-type'] ?? '';
-      if (contentType.includes('application/json')) {
-        try {
-          resolve(JSON.parse(text));
-        } catch {
-          resolve(text);
-        }
-        return;
-      }
-      resolve(text);
-    });
-    req.on('error', reject);
-  });
-}
-
-function normalizeHeaders(headers: IncomingMessage['headers']): Record<string, string | string[]> {
-  const result: Record<string, string | string[]> = {};
-  for (const [key, value] of Object.entries(headers)) {
-    if (value !== undefined) result[key] = value;
-  }
-  return result;
-}
-
-export function parseQuery(url: URL): Record<string, string | string[]> | undefined {
-  const result = new Map<string, string | string[]>();
-  for (const key of url.searchParams.keys()) {
-    if (UNSAFE_QUERY_KEYS.has(key)) continue;
-    const values = url.searchParams.getAll(key);
-    if (values.length === 0) continue;
-    result.set(key, values.length === 1 ? values[0] : values);
-  }
-  return result.size ? Object.fromEntries(result) : undefined;
-}
-
-function firstValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value[0];
-  return value;
-}
-
-function parseNumber(value: unknown): number | undefined {
-  const candidate = firstValue(value);
-  if (typeof candidate === 'number' && Number.isFinite(candidate)) {
-    return Math.floor(candidate);
-  }
-  if (candidate === undefined || candidate === null) return undefined;
-  if (typeof candidate !== 'string') return undefined;
-  const parsed = Number(candidate);
-  if (!Number.isFinite(parsed)) return undefined;
-  return Math.floor(parsed);
-}
-
-function parseBoolean(value: unknown): boolean | undefined {
-  const candidate = firstValue(value);
-  if (typeof candidate === 'boolean') return candidate;
-  if (candidate === undefined || candidate === null) return undefined;
-  if (typeof candidate !== 'string') return undefined;
-  const normalized = candidate.toLowerCase();
-  if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
-  if (['false', '0', 'no', 'off'].includes(normalized)) return false;
-  return undefined;
-}
-
-function getQueryValue(query: unknown, key: string): unknown {
-  if (!query || typeof query !== 'object') return undefined;
-  return (query as Record<string, unknown>)[key];
-}
-
-function getParamValue(params: unknown, key: string): string | undefined {
-  if (!params || typeof params !== 'object') return undefined;
-  const value = (params as Record<string, unknown>)[key];
-  return typeof value === 'string' ? value : undefined;
-}
-
-function applyPagination<T>(items: T[], query: unknown): T[] {
-  const offset = parseNumber(getQueryValue(query, 'offset')) ?? 0;
-  const limit =
-    parseNumber(getQueryValue(query, 'n')) ??
-    parseNumber(getQueryValue(query, 'number')) ??
-    items.length;
-  return items.slice(offset, offset + limit);
-}
-
-function applyPaginatedList<T>(
-  items: T[],
-  query: unknown
-): { results: T[]; totalCount: number; hasNext: boolean } {
-  const offset = parseNumber(getQueryValue(query, 'offset')) ?? 0;
-  const limit =
-    parseNumber(getQueryValue(query, 'n')) ??
-    parseNumber(getQueryValue(query, 'number')) ??
-    items.length;
-  const results = items.slice(offset, offset + limit);
-  return {
-    results,
-    totalCount: items.length,
-    hasNext: offset + limit < items.length,
-  };
-}
-
-function applyCursorPage<T>(items: T[], query: unknown): { results: T[]; nextCursor: string } {
-  const cursor = firstValue(getQueryValue(query, 'nextCursor'));
-  const offset =
-    typeof cursor === 'string' ? (parseNumber(cursor.replace(/^mock-cursor-/, '')) ?? 0) : 0;
-  const limit =
-    parseNumber(getQueryValue(query, 'n')) ??
-    parseNumber(getQueryValue(query, 'number')) ??
-    items.length;
-  const results = items.slice(offset, offset + limit);
-  const nextOffset = offset + results.length;
-  return {
-    results,
-    nextCursor: nextOffset < items.length ? `mock-cursor-${nextOffset}` : '',
-  };
-}
-
-function applySearch<T>(items: T[], query: unknown, keys: (keyof T)[], param = 'search'): T[] {
-  const term = firstValue(getQueryValue(query, param));
-  if (typeof term !== 'string' || !term) return items;
-  const normalized = term.toLowerCase();
-  return items.filter((item) =>
-    keys.some((key) => {
-      const value = item[key];
-      if (typeof value !== 'string') return false;
-      return value.toLowerCase().includes(normalized);
-    })
-  );
-}
-
-function sendJson(res: ServerResponse, status: number, payload: unknown) {
-  const carrier = res as ResponseCarrier;
-  carrier.__mockPayload = payload;
-  carrier.__mockStatus = status;
-  res.statusCode = status;
-  res.setHeader('content-type', 'application/json');
-  res.end(JSON.stringify(payload));
-}
-
-function buildError(status: number, message: string) {
-  return { error: { message, status_code: status } };
-}
-
-function sendError(res: ServerResponse, status: number, message: string, details?: unknown) {
-  const base = buildError(status, message);
-  const payload = details === undefined ? base : { ...base, details };
-  sendJson(res, status, payload);
 }
 
 function isIgnoredValidationNoise(operationId: string | undefined, error: unknown): boolean {
@@ -424,6 +65,21 @@ function isIgnoredValidationNoise(operationId: string | undefined, error: unknow
     typeof record.schemaPath === 'string' &&
     record.schemaPath.endsWith('/properties/details/oneOf')
   );
+}
+
+function groupCalendarEvent(id: string, groupId: string, body?: Record<string, unknown>) {
+  const startsAt = typeof body?.startsAt === 'string' ? body.startsAt : '2025-12-22T20:00:00Z';
+  const endsAt = typeof body?.endsAt === 'string' ? body.endsAt : '2025-12-22T21:00:00Z';
+  return mockSchema<MockTypes.MockCalendarEvent>('CalendarEvent', {
+    id,
+    groupId,
+    title: typeof body?.title === 'string' ? body.title : 'Mock Group Event',
+    description: typeof body?.description === 'string' ? body.description : 'Mock event',
+    category: typeof body?.category === 'string' ? body.category : 'hangout',
+    startsAt,
+    endsAt,
+    accessType: typeof body?.accessType === 'string' ? body.accessType : 'group',
+  });
 }
 
 export interface MockServerOptions {
@@ -445,6 +101,25 @@ export async function createMockServer(
     data.calendarFeatured.length +
     data.calendarFollowed.length +
     Object.values(data.calendarGroupEvents).reduce((sum, list) => sum + list.length, 0);
+
+  function recordInvite(message: string, worldId: string) {
+    notificationCounter += 1;
+    const id = `not_${notificationCounter.toString().padStart(4, '0')}`;
+
+    const storedNotification = mockSchema<MockTypes.MockNotification>('Notification', {
+      id,
+      type: 'invite',
+      message,
+    });
+    const sentNotification = mockSchema<MockTypes.MockSentNotification>('SentNotification', {
+      id,
+      type: 'invite',
+      message,
+      details: { worldId, worldName: worldId },
+    });
+    data.notifications.push(storedNotification);
+    return sentNotification;
+  }
 
   const api = new OpenAPIBackend({
     definition: spec,
@@ -489,7 +164,7 @@ export async function createMockServer(
     sendJson(toResponse(res), 200, data.currentUser);
   };
 
-  const handlers = {
+  const handlers: HandlerMap = {
     getConfig: (_c, _req, res) => {
       sendJson(toResponse(res), 200, data.config);
     },
@@ -689,22 +364,8 @@ export async function createMockServer(
         sendError(toResponse(res), 400, 'Missing worldId or instanceId');
         return;
       }
-      notificationCounter += 1;
-      const id = `not_${notificationCounter.toString().padStart(4, '0')}`;
       const message = `Invite myself to ${worldId}:${instanceId}`;
-      const storedNotification = mockSchema<MockTypes.MockNotification>('Notification', {
-        id,
-        type: 'invite',
-        message,
-      });
-      const sentNotification = mockSchema<MockTypes.MockSentNotification>('SentNotification', {
-        id,
-        type: 'invite',
-        message,
-        details: { worldId, worldName: worldId },
-      });
-      data.notifications.push(storedNotification);
-      sendJson(toResponse(res), 200, sentNotification);
+      sendJson(toResponse(res), 200, recordInvite(message, worldId));
     },
     inviteUser: (c, _req, res) => {
       const context = toContext(c);
@@ -715,22 +376,8 @@ export async function createMockServer(
         sendError(toResponse(res), 400, 'Missing userId or instanceId');
         return;
       }
-      notificationCounter += 1;
-      const id = `not_${notificationCounter.toString().padStart(4, '0')}`;
       const message = `Invite ${userId} to ${instanceId}`;
-      const storedNotification = mockSchema<MockTypes.MockNotification>('Notification', {
-        id,
-        type: 'invite',
-        message,
-      });
-      const sentNotification = mockSchema<MockTypes.MockSentNotification>('SentNotification', {
-        id,
-        type: 'invite',
-        message,
-        details: { worldId: instanceId, worldName: instanceId },
-      });
-      data.notifications.push(storedNotification);
-      sendJson(toResponse(res), 200, sentNotification);
+      sendJson(toResponse(res), 200, recordInvite(message, instanceId));
     },
     getAvatar: (c, _req, res) => {
       const context = toContext(c);
@@ -971,18 +618,7 @@ export async function createMockServer(
       }
       calendarCounter += 1;
       const eventId = `cal_grp_mock_${calendarCounter}`;
-      const startsAt = typeof body?.startsAt === 'string' ? body.startsAt : '2025-12-22T20:00:00Z';
-      const endsAt = typeof body?.endsAt === 'string' ? body.endsAt : '2025-12-22T21:00:00Z';
-      const event = mockSchema<MockTypes.MockCalendarEvent>('CalendarEvent', {
-        id: eventId,
-        groupId,
-        title: typeof body?.title === 'string' ? body.title : 'Mock Group Event',
-        description: typeof body?.description === 'string' ? body.description : 'Mock event',
-        category: typeof body?.category === 'string' ? body.category : 'hangout',
-        startsAt,
-        endsAt,
-        accessType: typeof body?.accessType === 'string' ? body.accessType : 'group',
-      });
+      const event = groupCalendarEvent(eventId, groupId, body);
       if (!data.calendarGroupEvents[groupId]) {
         data.calendarGroupEvents[groupId] = [];
       }
@@ -1055,7 +691,7 @@ export async function createMockServer(
       const context = toContext(c);
       sendError(toResponse(res), 400, 'Validation failed', context.validation.errors);
     },
-    postResponseHandler: (c: ResponseValidationContext, _req, res: ServerResponse) => {
+    postResponseHandler: (c, _req, res: ServerResponse) => {
       const response = res as ResponseCarrier;
       const payload: unknown = response.__mockPayload ?? c.response;
       const statusCode = response.__mockStatus ?? response.statusCode;

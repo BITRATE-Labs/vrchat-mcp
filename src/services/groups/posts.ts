@@ -180,6 +180,18 @@ function isNoOpUpdate(input: GroupPostUpdateInput, existing: GroupPostSummary): 
   return true;
 }
 
+function mergePostUpdate(input: GroupPostUpdateInput, existing: GroupPostSummary | null) {
+  return buildGroupPostRequest({
+    title: input.title ?? existing?.title,
+    text: input.text ?? existing?.text,
+    visibility: input.visibility ?? existing?.visibility,
+    roleIds: input.roleIds ?? existing?.roleIds,
+    // null means remove; undefined means keep whatever the post already had.
+    imageId: input.imageId === null ? null : (input.imageId ?? existing?.imageId),
+    sendNotification: input.sendNotification,
+  });
+}
+
 export async function updateGroupPost(
   groupId: string,
   input: GroupPostUpdateInput
@@ -215,15 +227,7 @@ export async function updateGroupPost(
     );
   }
 
-  const request = buildGroupPostRequest({
-    title: input.title ?? existing?.title,
-    text: input.text ?? existing?.text,
-    visibility: input.visibility ?? existing?.visibility,
-    roleIds: input.roleIds ?? existing?.roleIds,
-    // null means remove; undefined means keep whatever the post already had.
-    imageId: input.imageId === null ? null : (input.imageId ?? existing?.imageId),
-    sendNotification: input.sendNotification,
-  });
+  const request = mergePostUpdate(input, existing);
 
   // Invalidate even when the response fails to parse: the write already landed, and leaving
   // the cached list intact would hide it from vrchat_group_posts_recent for the full TTL.

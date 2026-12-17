@@ -157,15 +157,12 @@ function delay(ms: number) {
 
 async function createClient(flags: Flags) {
   const serverCommand =
-    flagString(flags, 'server-command') ??
-    process.env.VRCHAT_MCP_SERVER_COMMAND ??
-    'tsx';
+    flagString(flags, 'server-command') ?? process.env.VRCHAT_MCP_SERVER_COMMAND ?? 'tsx';
   const serverArgs = parseArgList(
     flagString(flags, 'server-args') ?? process.env.VRCHAT_MCP_SERVER_ARGS,
-    ['src/index.ts'],
+    ['src/index.ts']
   );
-  const serverCwd =
-    flagString(flags, 'cwd') ?? process.env.VRCHAT_MCP_SERVER_CWD ?? process.cwd();
+  const serverCwd = flagString(flags, 'cwd') ?? process.env.VRCHAT_MCP_SERVER_CWD ?? process.cwd();
 
   const serverEnv = cleanEnv(process.env);
 
@@ -204,6 +201,63 @@ async function createClient(flags: Flags) {
   return { client, transport };
 }
 
+async function login(client: Client, flags: Flags) {
+  const res = await client.callTool({ name: 'vrchat_auth_begin', arguments: {} });
+  printJson(res);
+
+  const url = extractLoginUrl(res);
+  if (url) console.error(`Open in browser: ${url}`);
+
+  const shouldWait = flagBoolean(flags, 'wait', true);
+  const timeoutSeconds = Number(flagString(flags, 'timeout') ?? '0');
+  const timeoutMs =
+    Number.isFinite(timeoutSeconds) && timeoutSeconds > 0 ? timeoutSeconds * 1000 : undefined;
+
+  let waited = false;
+  if (shouldWait && process.stdin.isTTY) {
+    waited = await waitForEnter(timeoutMs);
+  } else if (shouldWait && timeoutMs) {
+    console.error(`Waiting ${timeoutSeconds}s for login to complete...`);
+    await delay(timeoutMs);
+    waited = true;
+  } else if (shouldWait && !process.stdin.isTTY) {
+    console.error('stdin is not a TTY; use --timeout to keep the server alive.');
+  }
+
+  if (waited) {
+    const status = await client.callTool({ name: 'vrchat_auth_status', arguments: {} });
+    printJson(status);
+  }
+}
+
+async function callTool(client: Client, flags: Flags, positionals: string[]) {
+  const inputText =
+    flagString(flags, 'input') ??
+    (flagString(flags, 'input-file')
+      ? await readFile(flagString(flags, 'input-file')!, 'utf8')
+      : positionals.join(' '));
+
+  if (!inputText) {
+    console.error(
+      'Missing input. Use --input, --input-file, or pass JSON as a positional argument.'
+    );
+    usage();
+    process.exit(1);
+  }
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(inputText);
+  } catch (err) {
+    console.error('Failed to parse JSON input.', (err as Error).message);
+    process.exit(1);
+  }
+
+  const toolName = flagString(flags, 'tool') ?? 'vrchat_call';
+  const res = await client.callTool({ name: toolName, arguments: payload as any });
+  printJson(res);
+}
+
 async function main() {
   const { command, flags, positionals } = parseArgs(process.argv.slice(2));
   if (!command || !COMMANDS.has(command)) {
@@ -233,60 +287,10 @@ async function main() {
     }
 
     if (command === 'login') {
-      const res = await client.callTool({ name: 'vrchat_auth_begin', arguments: {} });
-      printJson(res);
-
-      const url = extractLoginUrl(res);
-      if (url) console.error(`Open in browser: ${url}`);
-
-      const shouldWait = flagBoolean(flags, 'wait', true);
-      const timeoutSeconds = Number(flagString(flags, 'timeout') ?? '0');
-      const timeoutMs = Number.isFinite(timeoutSeconds) && timeoutSeconds > 0 ? timeoutSeconds * 1000 : undefined;
-
-      let waited = false;
-      if (shouldWait && process.stdin.isTTY) {
-        waited = await waitForEnter(timeoutMs);
-      } else if (shouldWait && timeoutMs) {
-        console.error(`Waiting ${timeoutSeconds}s for login to complete...`);
-        await delay(timeoutMs);
-        waited = true;
-      } else if (shouldWait && !process.stdin.isTTY) {
-        console.error('stdin is not a TTY; use --timeout to keep the server alive.');
-      }
-
-      if (waited) {
-        const status = await client.callTool({ name: 'vrchat_auth_status', arguments: {} });
-        printJson(status);
-      }
+      await login(client, flags);
       return;
     }
-
-    if (command === 'call') {
-      const inputText =
-        flagString(flags, 'input') ??
-        (flagString(flags, 'input-file')
-          ? await readFile(flagString(flags, 'input-file')!, 'utf8')
-          : positionals.join(' '));
-
-      if (!inputText) {
-        console.error('Missing input. Use --input, --input-file, or pass JSON as a positional argument.');
-        usage();
-        process.exit(1);
-      }
-
-      let payload: unknown;
-      try {
-        payload = JSON.parse(inputText);
-      } catch (err) {
-        console.error('Failed to parse JSON input.', (err as Error).message);
-        process.exit(1);
-      }
-
-      const toolName = flagString(flags, 'tool') ?? 'vrchat_call';
-      const res = await client.callTool({ name: toolName, arguments: payload as any });
-      printJson(res);
-      return;
-    }
+    if (command === 'call') await callTool(client, flags, positionals);
   } finally {
     await transport.close();
   }

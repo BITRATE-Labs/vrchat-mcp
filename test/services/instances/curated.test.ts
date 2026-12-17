@@ -22,6 +22,13 @@ import {
   prepareInstanceCreate,
 } from '../../../src/services/instances/curated.js';
 
+const calendarLink = {
+  groupId: 'grp_1',
+  calendarId: 'cal_1',
+  worldId: 'wrld_1',
+  instanceId: '123',
+};
+
 describe('instances curated service', () => {
   beforeEach(() => {
     vi.mocked(callOperation).mockReset();
@@ -287,9 +294,7 @@ describe('instances curated service', () => {
       });
 
     const result = await linkInstanceToCalendarEvent({
-      groupId: 'grp_1',
-      calendarId: 'cal_1',
-      worldId: 'wrld_1',
+      ...calendarLink,
       instanceId: '123~group(grp_1)',
     });
 
@@ -315,12 +320,7 @@ describe('instances curated service', () => {
         .mockResolvedValueOnce({ data: { ownerId: 'grp_1' } })
         .mockResolvedValueOnce({ data: { ownerId: 'grp_1', type: 'group' } })
         .mockResolvedValueOnce({ data });
-      const result = await linkInstanceToCalendarEvent({
-        groupId: 'grp_1',
-        calendarId: 'cal_1',
-        worldId: 'wrld_1',
-        instanceId: '123',
-      });
+      const result = await linkInstanceToCalendarEvent({ ...calendarLink });
       expect(result).toMatchObject({
         status: 'accepted',
         eventTitle: 'cal_1',
@@ -339,12 +339,7 @@ describe('instances curated service', () => {
     vi.mocked(checkGroupAllowed).mockReturnValue({ ok: false, reason: 'blocked' });
 
     await expect(
-      linkInstanceToCalendarEvent({
-        groupId: 'grp_blocked',
-        calendarId: 'cal_1',
-        worldId: 'wrld_1',
-        instanceId: '123',
-      })
+      linkInstanceToCalendarEvent({ ...calendarLink, groupId: 'grp_blocked' })
     ).rejects.toThrow('blocked');
     expect(callOperation).not.toHaveBeenCalled();
   });
@@ -355,14 +350,9 @@ describe('instances curated service', () => {
       data: { id: 'cal_1', ownerId: 'grp_other' },
     });
 
-    await expect(
-      linkInstanceToCalendarEvent({
-        groupId: 'grp_1',
-        calendarId: 'cal_1',
-        worldId: 'wrld_1',
-        instanceId: '123',
-      })
-    ).rejects.toThrow('not owned by group grp_1');
+    await expect(linkInstanceToCalendarEvent({ ...calendarLink })).rejects.toThrow(
+      'not owned by group grp_1'
+    );
     expect(callOperation).toHaveBeenCalledTimes(1);
   });
 
@@ -374,14 +364,9 @@ describe('instances curated service', () => {
         data: { id: '123', type: 'group', ownerId: 'grp_other', calendarEntryId: null },
       });
 
-    await expect(
-      linkInstanceToCalendarEvent({
-        groupId: 'grp_1',
-        calendarId: 'cal_1',
-        worldId: 'wrld_1',
-        instanceId: '123',
-      })
-    ).rejects.toThrow('not owned by group grp_1');
+    await expect(linkInstanceToCalendarEvent({ ...calendarLink })).rejects.toThrow(
+      'not owned by group grp_1'
+    );
     expect(callOperation).toHaveBeenCalledTimes(2);
   });
 
@@ -398,14 +383,9 @@ describe('instances curated service', () => {
         },
       });
 
-    await expect(
-      linkInstanceToCalendarEvent({
-        groupId: 'grp_1',
-        calendarId: 'cal_1',
-        worldId: 'wrld_1',
-        instanceId: '123',
-      })
-    ).rejects.toThrow('Refusing to replace existing calendar link cal_other');
+    await expect(linkInstanceToCalendarEvent({ ...calendarLink })).rejects.toThrow(
+      'Refusing to replace existing calendar link cal_other'
+    );
     expect(callOperation).toHaveBeenCalledTimes(2);
     expect(invalidateByTagMock).toHaveBeenCalledWith('instances:wrld_1');
     expect(invalidateByTagMock).toHaveBeenCalledWith('groups:grp_1');
@@ -428,12 +408,7 @@ describe('instances curated service', () => {
         },
       });
 
-    const result = await linkInstanceToCalendarEvent({
-      groupId: 'grp_1',
-      calendarId: 'cal_1',
-      worldId: 'wrld_1',
-      instanceId: '123',
-    });
+    const result = await linkInstanceToCalendarEvent({ ...calendarLink });
 
     expect(result).toEqual({
       status: 'already_linked',
@@ -485,19 +460,9 @@ describe('instances curated service', () => {
       throw new Error(`Unexpected operation ${operationId}`);
     });
 
-    const first = linkInstanceToCalendarEvent({
-      groupId: 'grp_1',
-      calendarId: 'cal_1',
-      worldId: 'wrld_1',
-      instanceId: '123',
-    });
+    const first = linkInstanceToCalendarEvent({ ...calendarLink });
     await writeStarted;
-    const second = linkInstanceToCalendarEvent({
-      groupId: 'grp_1',
-      calendarId: 'cal_2',
-      worldId: 'wrld_1',
-      instanceId: '123',
-    });
+    const second = linkInstanceToCalendarEvent({ ...calendarLink, calendarId: 'cal_2' });
 
     expect(
       vi

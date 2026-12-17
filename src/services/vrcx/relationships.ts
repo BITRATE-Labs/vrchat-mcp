@@ -1,5 +1,5 @@
 import { parseLocation } from '../friends/match.js';
-import { withVrcxDb } from './db.js';
+import { withVrcxDb, type VrcxDb } from './db.js';
 import {
   asInt,
   asString,
@@ -11,6 +11,20 @@ import {
   type ResolveMode,
   type VrcxServiceError,
 } from './shared.js';
+
+function lastKnownName(db: VrcxDb, userId: string | null): string | null {
+  if (!userId) return null;
+  try {
+    const nameRow = db
+      .prepare(
+        'SELECT display_name as displayName FROM gamelog_join_leave WHERE user_id = ? ORDER BY id DESC LIMIT 1'
+      )
+      .get(userId) as { displayName?: unknown } | undefined;
+    return asString(nameRow?.displayName);
+  } catch {
+    return null;
+  }
+}
 
 export function getUserRelationshipSummary(input: {
   enabled: boolean;
@@ -64,22 +78,9 @@ export function getUserRelationshipSummary(input: {
            AND location != 'traveling'`
         )
         .get(queryWhere.value) as
-        | { lastSeen?: unknown; timeSpentMs?: unknown; joinCount?: unknown }
-        | undefined;
+        { lastSeen?: unknown; timeSpentMs?: unknown; joinCount?: unknown } | undefined;
 
-      let lastDisplayName: string | null = null;
-      if (target.resolvedUserId) {
-        try {
-          const nameRow = db
-            .prepare(
-              'SELECT display_name as displayName FROM gamelog_join_leave WHERE user_id = ? ORDER BY id DESC LIMIT 1'
-            )
-            .get(target.resolvedUserId) as { displayName?: unknown } | undefined;
-          lastDisplayName = asString(nameRow?.displayName);
-        } catch {
-          // ignore
-        }
-      }
+      const lastDisplayName = lastKnownName(db, target.resolvedUserId);
 
       const lastSeen = safeIso(statsRow?.lastSeen);
       const timeSpentMs = Math.max(0, asInt(statsRow?.timeSpentMs) ?? 0);

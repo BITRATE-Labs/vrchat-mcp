@@ -13,6 +13,8 @@ import {
   UserGroupsOutputSchema,
   UserProfileInputSchema,
   UserProfileOutputSchema,
+  type CurrentUserProfileInput,
+  type UserProfileInput,
   type SelfProfileView,
   type UserGroupsOutput,
 } from '../../models/users.js';
@@ -42,146 +44,92 @@ function getSelfFields(args: { view?: SelfProfileView; fields?: string[] } | und
   return [...DEFAULT_SELF_FIELDS];
 }
 
+async function profileResponse(userId: string, user: unknown, args?: CurrentUserProfileInput) {
+  let groupsPayload: UserGroupsOutput | undefined;
+  if (args?.includeGroups) {
+    const pageSize = typeof args.groupPageSize === 'number' ? Math.floor(args.groupPageSize) : 100;
+    const maxPages = typeof args.groupMaxPages === 'number' ? Math.floor(args.groupMaxPages) : 100;
+    const offset = typeof args.groupOffset === 'number' ? Math.floor(args.groupOffset) : 0;
+    groupsPayload = await listUserGroups({
+      userId,
+      pageSize,
+      maxPages,
+      offset,
+    });
+  }
+
+  let vrcxMemo: { editedAt: string | null; memo: string | null } | undefined;
+  try {
+    const config = getConfig();
+    const memoResult = await getVrcxUserMemo({
+      enabled: config.vrcx.enabled,
+      databasePath: config.vrcx.databasePath,
+      worldDbPath: config.vrcx.worldDbPath,
+      userId,
+    });
+    if (memoResult.ok && (memoResult.memo || memoResult.editedAt)) {
+      vrcxMemo = { editedAt: memoResult.editedAt, memo: memoResult.memo };
+    }
+  } catch {
+    // ignore VRCX errors; user profile should still work
+  }
+
+  const payload = {
+    userId,
+    user,
+    groups: groupsPayload,
+    vrcxMemo,
+  };
+  return {
+    content: textContent(JSON.stringify(payload, null, 2)),
+    structuredContent: payload as Record<string, unknown>,
+  };
+}
+
+type ProfileRequest =
+  | { source: 'self'; options: CurrentUserProfileInput }
+  | { source: 'lookup'; options: UserProfileInput };
+
+async function readProfile(request: ProfileRequest) {
+  try {
+    const resolved = await resolveUserProfile(
+      request.source === 'self' ? undefined : request.options
+    );
+    if (!resolved.ok) return toolError(resolved.reason);
+    const fields =
+      request.source === 'self' ? getSelfFields(request.options) : request.options?.fields;
+    const user = shapeReadData(resolved.user, {
+      fields,
+      compact: request.options?.compact,
+      maxArrayLength: request.options?.maxArrayLength,
+    });
+    return await profileResponse(resolved.userId, user, request.options);
+  } catch (err) {
+    return toolError(err instanceof Error ? err.message : 'Unknown error');
+  }
+}
+
 export function registerCuratedUserTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.me'),
     {
-      description:
-        'Read your presence or profile. Use fields to override the view.',
+      description: 'Read your presence or profile. Use fields to override the view.',
       inputSchema: CurrentUserProfileInputSchema,
       outputSchema: UserProfileOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const resolved = await resolveUserProfile(undefined);
-        if (!resolved.ok) {
-          return toolError(resolved.reason);
-        }
-
-        const fields = getSelfFields(args);
-        const shapedUser = shapeReadData(resolved.user, {
-          fields,
-          compact: args?.compact,
-          maxArrayLength: args?.maxArrayLength,
-        });
-
-        let groupsPayload: UserGroupsOutput | undefined;
-        if (args?.includeGroups) {
-          const pageSize =
-            typeof args.groupPageSize === 'number' ? Math.floor(args.groupPageSize) : 100;
-          const maxPages =
-            typeof args.groupMaxPages === 'number' ? Math.floor(args.groupMaxPages) : 100;
-          const offset = typeof args.groupOffset === 'number' ? Math.floor(args.groupOffset) : 0;
-          groupsPayload = await listUserGroups({
-            userId: resolved.userId,
-            pageSize,
-            maxPages,
-            offset,
-          });
-        }
-
-        let vrcxMemo: { editedAt: string | null; memo: string | null } | undefined;
-        try {
-          const config = getConfig();
-          const memoResult = await getVrcxUserMemo({
-            enabled: config.vrcx.enabled,
-            databasePath: config.vrcx.databasePath,
-            worldDbPath: config.vrcx.worldDbPath,
-            userId: resolved.userId,
-          });
-          if (memoResult.ok && (memoResult.memo || memoResult.editedAt)) {
-            vrcxMemo = { editedAt: memoResult.editedAt, memo: memoResult.memo };
-          }
-        } catch {
-          // ignore VRCX errors; user profile should still work
-        }
-
-        const payload = {
-          userId: resolved.userId,
-          user: shapedUser,
-          groups: groupsPayload,
-          vrcxMemo,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    (options) => readProfile({ source: 'self', options })
   );
 
   server.registerTool(
     toolName('vrchat.user.profile'),
     {
-      description:
-        "Get a user profile and optional groups.",
+      description: 'Get a user profile and optional groups.',
       inputSchema: UserProfileInputSchema,
       outputSchema: UserProfileOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const resolved = await resolveUserProfile(args);
-        if (!resolved.ok) {
-          return toolError(resolved.reason);
-        }
-
-        const shapedUser = shapeReadData(resolved.user, {
-          fields: args?.fields,
-          compact: args?.compact,
-          maxArrayLength: args?.maxArrayLength,
-        });
-
-        let groupsPayload: UserGroupsOutput | undefined;
-        if (args?.includeGroups) {
-          const pageSize =
-            typeof args.groupPageSize === 'number' ? Math.floor(args.groupPageSize) : 100;
-          const maxPages =
-            typeof args.groupMaxPages === 'number' ? Math.floor(args.groupMaxPages) : 100;
-          const offset = typeof args.groupOffset === 'number' ? Math.floor(args.groupOffset) : 0;
-          groupsPayload = await listUserGroups({
-            userId: resolved.userId,
-            pageSize,
-            maxPages,
-            offset,
-          });
-        }
-
-        let vrcxMemo: { editedAt: string | null; memo: string | null } | undefined;
-        try {
-          const config = getConfig();
-          const memoResult = await getVrcxUserMemo({
-            enabled: config.vrcx.enabled,
-            databasePath: config.vrcx.databasePath,
-            worldDbPath: config.vrcx.worldDbPath,
-            userId: resolved.userId,
-          });
-          if (memoResult.ok && (memoResult.memo || memoResult.editedAt)) {
-            vrcxMemo = { editedAt: memoResult.editedAt, memo: memoResult.memo };
-          }
-        } catch {
-          // ignore VRCX errors; user profile should still work
-        }
-
-        const payload = {
-          userId: resolved.userId,
-          user: shapedUser,
-          groups: groupsPayload,
-          vrcxMemo,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    (options) => readProfile({ source: 'lookup', options })
   );
 
   server.registerTool(

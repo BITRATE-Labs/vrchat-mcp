@@ -95,72 +95,57 @@ function toAscii(value: string): string {
   return value.replace(/[\u2012\u2013\u2014\u2015]/g, '-').replace(/[^\x20-\x7E]/g, '');
 }
 
+interface GeneratedEntry {
+  operationId: string;
+  method: string;
+  path: string;
+  description: string;
+  toolName: string;
+}
+
+function generatedRoute(
+  method: string,
+  operationId: string,
+  readSkip: Set<string>,
+  writeSkip: Set<string>
+) {
+  if (getBlockedOperationReason(operationId)) return;
+  if (method === 'get') {
+    if (readSkip.has(operationId) || getCuratedReadToolName(operationId)) return;
+    return 'read';
+  }
+  if (writeSkip.has(operationId) || getCuratedWriteToolName(operationId)) return;
+  return method === 'delete' ? 'delete' : 'write';
+}
+
 function buildGeneratedList(spec: any) {
   const readSkip = new Set<string>(GENERATED_READ_SKIP_IDS);
   const writeSkip = new Set<string>(GENERATED_WRITE_SKIP_IDS);
-  const readOps: {
-    operationId: string;
-    method: string;
-    path: string;
-    description: string;
-    toolName: string;
-  }[] = [];
-  const writeOps: {
-    operationId: string;
-    method: string;
-    path: string;
-    description: string;
-    toolName: string;
-  }[] = [];
-  const deleteOps: {
-    operationId: string;
-    method: string;
-    path: string;
-    description: string;
-    toolName: string;
-  }[] = [];
-
-  for (const [pathKey, pathItem] of Object.entries(spec.paths ?? {})) {
-    for (const [method, op] of Object.entries<any>(pathItem ?? {})) {
+  const routes: Record<'read' | 'write' | 'delete', GeneratedEntry[]> = {
+    read: [],
+    write: [],
+    delete: [],
+  };
+  for (const [path, item] of Object.entries(spec.paths ?? {})) {
+    for (const [method, op] of Object.entries<any>(item ?? {})) {
       if (!op?.operationId) continue;
       const operationId = String(op.operationId);
-      if (getBlockedOperationReason(operationId)) continue;
-      if (method.toLowerCase() === 'get') {
-        const curated = getCuratedReadToolName(operationId);
-        if (readSkip.has(operationId) || curated) continue;
-        readOps.push({
-          operationId,
-          method: method.toUpperCase(),
-          path: String(pathKey),
-          description: toAscii(buildGeneratedToolDescription('read', operationId, op)),
-          toolName: toolName('vrchat.read'),
-        });
-      } else if (method.toLowerCase() === 'delete') {
-        if (writeSkip.has(operationId) || getCuratedWriteToolName(operationId)) continue;
-        deleteOps.push({
-          operationId,
-          method: method.toUpperCase(),
-          path: String(pathKey),
-          description: toAscii(buildGeneratedToolDescription('write', operationId, op)),
-          toolName: toolName('vrchat.delete'),
-        });
-      } else {
-        if (writeSkip.has(operationId) || getCuratedWriteToolName(operationId)) continue;
-        writeOps.push({
-          operationId,
-          method: method.toUpperCase(),
-          path: String(pathKey),
-          description: toAscii(buildGeneratedToolDescription('write', operationId, op)),
-          toolName: toolName('vrchat.write'),
-        });
-      }
+      const route = generatedRoute(method.toLowerCase(), operationId, readSkip, writeSkip);
+      if (!route) continue;
+      const kind = route === 'read' ? 'read' : 'write';
+      routes[route].push({
+        operationId,
+        method: method.toUpperCase(),
+        path,
+        description: toAscii(buildGeneratedToolDescription(kind, operationId, op)),
+        toolName: toolName(`vrchat.${route}`),
+      });
     }
   }
-
-  readOps.sort((a, b) => a.operationId.localeCompare(b.operationId));
-  writeOps.sort((a, b) => a.operationId.localeCompare(b.operationId));
-  deleteOps.sort((a, b) => a.operationId.localeCompare(b.operationId));
-  return { readOps, writeOps, deleteOps };
+  for (const entries of Object.values(routes)) {
+    entries.sort((a, b) => a.operationId.localeCompare(b.operationId));
+  }
+  return { readOps: routes.read, writeOps: routes.write, deleteOps: routes.delete };
 }
 
 function renderToolList(entries: ToolEntry[]) {
@@ -168,7 +153,9 @@ function renderToolList(entries: ToolEntry[]) {
   let out = '';
   for (const entry of sorted) {
     const suffix = formatAnnotations(entry.annotations);
-    const desc = entry.description ? ` - ${toAscii(entry.description).replace(/ \(read-only\)\.$/, '.')}${suffix}` : suffix;
+    const desc = entry.description
+      ? ` - ${toAscii(entry.description).replace(/ \(read-only\)\.$/, '.')}${suffix}`
+      : suffix;
     out += `### ${entry.name}\n`;
     if (desc.trim()) {
       out += `${desc.replace(/^ - /, '')}\n\n`;

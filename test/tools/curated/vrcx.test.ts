@@ -1,3 +1,4 @@
+import { mockMemo } from '../../fixtures/vrcx-memo.js';
 import { describe, it, expect, vi } from 'vitest';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { FakeServer } from '../../helpers/fake-server.js';
@@ -55,12 +56,9 @@ describe('curated vrcx tools', () => {
   });
 
   it('returns user memo', async () => {
-    vi.mocked(getVrcxUserMemo).mockResolvedValue({
-      ok: true,
-      userId: 'usr_00000000-0000-0000-0000-000000000000',
-      editedAt: '2026-01-01T00:00:00.000Z',
-      memo: 'hello',
-    });
+    vi.mocked(getVrcxUserMemo).mockResolvedValue(
+      mockMemo({ userId: 'usr_00000000-0000-0000-0000-000000000000' }, 'hello')
+    );
 
     const server = new FakeServer();
     registerCuratedVrcxTools(server as unknown as McpServer);
@@ -77,12 +75,9 @@ describe('curated vrcx tools', () => {
   });
 
   it('returns world memo', async () => {
-    vi.mocked(getVrcxWorldMemo).mockResolvedValue({
-      ok: true,
-      worldId: 'wrld_00000000-0000-0000-0000-000000000000',
-      editedAt: '2026-01-01T00:00:00.000Z',
-      memo: 'world memo',
-    });
+    vi.mocked(getVrcxWorldMemo).mockResolvedValue(
+      mockMemo({ worldId: 'wrld_00000000-0000-0000-0000-000000000000' }, 'world memo')
+    );
 
     const server = new FakeServer();
     registerCuratedVrcxTools(server as unknown as McpServer);
@@ -99,12 +94,9 @@ describe('curated vrcx tools', () => {
   });
 
   it('returns avatar memo', async () => {
-    vi.mocked(getVrcxAvatarMemo).mockResolvedValue({
-      ok: true,
-      avatarId: 'avtr_00000000-0000-0000-0000-000000000000',
-      editedAt: '2026-01-01T00:00:00.000Z',
-      memo: 'avatar memo',
-    });
+    vi.mocked(getVrcxAvatarMemo).mockResolvedValue(
+      mockMemo({ avatarId: 'avtr_00000000-0000-0000-0000-000000000000' }, 'avatar memo')
+    );
 
     const server = new FakeServer();
     registerCuratedVrcxTools(server as unknown as McpServer);

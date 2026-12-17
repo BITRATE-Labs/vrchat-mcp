@@ -46,6 +46,10 @@ describe('mcp e2e (mock tools)', () => {
       return structured as Record<string, unknown>;
     }
     const text = (result as { content?: { text?: string }[] }).content?.[0]?.text;
+    return parseToolText(text);
+  }
+
+  function parseToolText(text: string | undefined): Record<string, unknown> {
     if (text) {
       try {
         const parsed = JSON.parse(text) as unknown;

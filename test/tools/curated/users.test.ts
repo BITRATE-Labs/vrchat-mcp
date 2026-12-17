@@ -1,3 +1,4 @@
+import { mockMemo } from '../../fixtures/vrcx-memo.js';
 import { describe, it, expect, vi } from 'vitest';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerCuratedUserTools } from '../../../src/tools/curated/users.js';
@@ -45,12 +46,7 @@ describe('curated user tools', () => {
       user: { id: 'usr_1', displayName: 'Tester' },
       userId: 'usr_1',
     });
-    vi.mocked(getVrcxUserMemo).mockResolvedValue({
-      ok: true,
-      userId: 'usr_1',
-      editedAt: '2026-01-01T00:00:00.000Z',
-      memo: 'hello',
-    });
+    vi.mocked(getVrcxUserMemo).mockResolvedValue(mockMemo({ userId: 'usr_1' }, 'hello'));
 
     const server = new FakeServer();
     registerCuratedUserTools(server as unknown as McpServer);

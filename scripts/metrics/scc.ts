@@ -54,18 +54,14 @@ function runSccJson(): SccLanguage[] {
 }
 
 function flattenFiles(languages: SccLanguage[]): SccFile[] {
-  const files: SccFile[] = [];
-  for (const lang of languages) {
-    if (!Array.isArray(lang.Files)) continue;
-    for (const file of lang.Files) {
-      if (!file || typeof file !== 'object') continue;
-      const location = typeof file.Location === 'string' ? file.Location : '';
-      if (!location) continue;
-      if (isExcludedFile(location)) continue;
-      files.push(file);
-    }
-  }
-  return files;
+  return languages.flatMap((lang) => {
+    if (!Array.isArray(lang.Files)) return [];
+    return lang.Files.filter((file) => {
+      if (!file || typeof file !== 'object') return false;
+      const location = file.Location;
+      return typeof location === 'string' && location.length > 0 && !isExcludedFile(location);
+    });
+  });
 }
 
 function compareNumbersDesc(a: number, b: number): number {

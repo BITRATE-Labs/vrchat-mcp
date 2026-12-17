@@ -250,6 +250,14 @@ function toFriendSummary(friend: FriendRecord, status: string | undefined): Frie
   };
 }
 
+function overviewPresence(friend: FriendRecord) {
+  const status = typeof friend.status === 'string' ? friend.status : undefined;
+  const location = typeof friend.location === 'string' ? friend.location : undefined;
+  const isOffline = status === 'offline' || location === 'offline';
+  const statusKey = status ?? (isOffline ? 'offline' : 'unknown');
+  return { status, location, isOffline, statusKey };
+}
+
 function buildOverviewBuckets(
   friends: FriendRecord[],
   statusFilterSet: Set<string> | null
@@ -262,10 +270,7 @@ function buildOverviewBuckets(
   let filteredOfflineCount = 0;
 
   for (const friend of friends) {
-    const status = typeof friend.status === 'string' ? friend.status : undefined;
-    const location = typeof friend.location === 'string' ? friend.location : undefined;
-    const isOffline = status === 'offline' || location === 'offline';
-    const statusKey = status ?? (isOffline ? 'offline' : 'unknown');
+    const { status, location, isOffline, statusKey } = overviewPresence(friend);
 
     overallStatusCounts[statusKey] = (overallStatusCounts[statusKey] ?? 0) + 1;
     if (isOffline) {

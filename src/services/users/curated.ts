@@ -80,6 +80,21 @@ export async function resolveUserId(
   return { ok: true, userId };
 }
 
+async function profileByUsername(username: string): Promise<UserProfileResolution> {
+  const result = await callReadOperationParsed('getUserByName', {
+    username,
+  });
+  const user = result.data;
+  if (!user) {
+    return { ok: false, reason: 'User not found for username.' };
+  }
+  const userId = user && typeof user.id === 'string' ? String(user.id) : '';
+  if (!userId) {
+    return { ok: false, reason: 'Unable to resolve userId from username.' };
+  }
+  return { ok: true, user, userId };
+}
+
 export async function resolveUserProfile(
   args: { userId?: string; username?: string } | undefined
 ): Promise<UserProfileResolution> {
@@ -93,20 +108,7 @@ export async function resolveUserProfile(
     return { ok: true, user, userId };
   }
 
-  if (args?.username) {
-    const result = await callReadOperationParsed('getUserByName', {
-      username: args.username,
-    });
-    const user = result.data;
-    if (!user) {
-      return { ok: false, reason: 'User not found for username.' };
-    }
-    const userId = user && typeof user.id === 'string' ? String(user.id) : '';
-    if (!userId) {
-      return { ok: false, reason: 'Unable to resolve userId from username.' };
-    }
-    return { ok: true, user, userId };
-  }
+  if (args?.username) return profileByUsername(args.username);
 
   const result = await callReadOperationParsed('getCurrentUser', {});
   const user = result.data;
@@ -157,6 +159,31 @@ function publicProfileChanges(input: ProfileUpdateInput) {
   return Object.keys(body).length ? body : undefined;
 }
 
+async function updateAccountFields(
+  userId: string,
+  account: NonNullable<ReturnType<typeof accountChanges>>,
+  profile: ReturnType<typeof publicProfileChanges>,
+  result: Record<string, unknown>
+): Promise<ProfileUpdateOutput> {
+  try {
+    const { data } = await callWriteOperationParsed('updateUser', { userId }, account);
+    if (!data) throw new Error('No user returned. Check the account before retrying.');
+    // The account endpoint may echo an old profile. Leave requested fields
+    // unknown when the public endpoint did not confirm their new values.
+    const user: Record<string, unknown> = { ...data };
+    if (profile) {
+      for (const key of Object.keys(profile)) delete user[key];
+    }
+    return { userId, user: { ...user, ...result, id: userId } };
+  } catch (err) {
+    if (!profile) throw err;
+    throw new Error(
+      'The public profile update succeeded. Account changes were not confirmed. Check both before retrying.',
+      { cause: err }
+    );
+  }
+}
+
 export async function updateProfile(input: ProfileUpdateInput): Promise<ProfileUpdateOutput> {
   const { data: current } = await callReadOperationParsed('getCurrentUser', {});
   if (!current?.id) throw new Error('Unable to resolve current user id.');
@@ -177,24 +204,6 @@ export async function updateProfile(input: ProfileUpdateInput): Promise<ProfileU
     }
     Object.assign(result, data);
   }
-  if (account) {
-    try {
-      const { data } = await callWriteOperationParsed('updateUser', { userId }, account);
-      if (!data) throw new Error('No user returned. Check the account before retrying.');
-      // The account endpoint may echo an old profile. Leave requested fields
-      // unknown when the public endpoint did not confirm their new values.
-      const user: Record<string, unknown> = { ...data };
-      if (profile) {
-        for (const key of Object.keys(profile)) delete user[key];
-      }
-      return { userId, user: { ...user, ...result, id: userId } };
-    } catch (err) {
-      if (!profile) throw err;
-      throw new Error(
-        'The public profile update succeeded. Account changes were not confirmed. Check both before retrying.',
-        { cause: err }
-      );
-    }
-  }
+  if (account) return updateAccountFields(userId, account, profile, result);
   return { userId, user: { ...result, id: userId } };
 }

@@ -17,7 +17,7 @@ function refNameFromSchema(schema: unknown): string | undefined {
 function derefSchema(
   schema: unknown,
   componentsSchemas: ComponentsSchemas,
-  seen = new Set<string>(),
+  seen = new Set<string>()
 ): unknown {
   if (!schema || typeof schema !== 'object') return schema;
   if (Array.isArray(schema)) {
@@ -34,9 +34,7 @@ function derefSchema(
   const clone: Record<string, unknown> = { ...(schema as Record<string, unknown>) };
   if (clone.properties && typeof clone.properties === 'object') {
     const nextProps: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(
-      clone.properties as Record<string, unknown>,
-    )) {
+    for (const [key, value] of Object.entries(clone.properties as Record<string, unknown>)) {
       nextProps[key] = derefSchema(value, componentsSchemas, seen);
     }
     clone.properties = nextProps;
@@ -44,28 +42,16 @@ function derefSchema(
   if ('items' in clone) {
     clone.items = derefSchema(clone.items, componentsSchemas, seen);
   }
-  if (Array.isArray(clone.anyOf)) {
-    clone.anyOf = clone.anyOf.map((entry) =>
-      derefSchema(entry, componentsSchemas, seen),
-    );
-  }
-  if (Array.isArray(clone.oneOf)) {
-    clone.oneOf = clone.oneOf.map((entry) =>
-      derefSchema(entry, componentsSchemas, seen),
-    );
-  }
-  if (Array.isArray(clone.allOf)) {
-    clone.allOf = clone.allOf.map((entry) =>
-      derefSchema(entry, componentsSchemas, seen),
-    );
+  for (const keyword of ['anyOf', 'oneOf', 'allOf']) {
+    const alternatives = clone[keyword];
+    if (Array.isArray(alternatives)) {
+      clone[keyword] = alternatives.map((entry) => derefSchema(entry, componentsSchemas, seen));
+    }
   }
   return clone;
 }
 
-function schemaToZod(
-  schema: unknown,
-  componentsSchemas: ComponentsSchemas,
-): z.ZodTypeAny {
+function schemaToZod(schema: unknown, componentsSchemas: ComponentsSchemas): z.ZodTypeAny {
   const refName = refNameFromSchema(schema);
   if (refName && zodSchemas[refName]) {
     return zodSchemas[refName];
@@ -91,16 +77,14 @@ function describeSchema(schema: z.ZodTypeAny, description?: string) {
 export function buildParamsSchema(
   params: OperationParam[],
   componentsSchemas: ComponentsSchemas,
-  options?: { aliasNumberForN?: boolean },
+  options?: { aliasNumberForN?: boolean }
 ): { schema?: z.ZodObject<any>; required: boolean } {
   if (!params.length) return { schema: undefined, required: false };
   const shape: Record<string, z.ZodTypeAny> = {};
   let required = false;
 
   for (const param of params) {
-    const baseSchema = param.schema
-      ? schemaToZod(param.schema, componentsSchemas)
-      : z.any();
+    const baseSchema = param.schema ? schemaToZod(param.schema, componentsSchemas) : z.any();
     const described = describeSchema(baseSchema, param.description);
     shape[param.name] = param.required ? described : described.optional();
     if (param.required) required = true;
@@ -115,7 +99,7 @@ export function buildParamsSchema(
 
 export function buildRequestBodySchema(
   op: OperationDef | undefined,
-  componentsSchemas: ComponentsSchemas,
+  componentsSchemas: ComponentsSchemas
 ): { schema?: z.ZodTypeAny; required: boolean } {
   if (!op) return { schema: undefined, required: false };
   const required = Boolean(op.requestBodyRequired);

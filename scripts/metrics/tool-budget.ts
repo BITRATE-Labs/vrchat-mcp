@@ -202,6 +202,22 @@ function describeSchemaFragment(value: unknown): string {
   return 'schema object';
 }
 
+function propertyArguments(
+  properties: unknown,
+  basePath: string,
+  seen: Set<unknown>
+): ArgumentEntry[] {
+  if (!isRecord(properties)) return [];
+  const entries: ArgumentEntry[] = [];
+  for (const [name, value] of Object.entries(properties)) {
+    if (!isRecord(value)) continue;
+    const path = basePath ? `${basePath}.${name}` : name;
+    entries.push({ path, description: normalizeDescription(value.description) });
+    entries.push(...collectArguments(value, path, seen));
+  }
+  return entries;
+}
+
 function collectArguments(
   schema: unknown,
   basePath = '',
@@ -211,24 +227,12 @@ function collectArguments(
   if (seen.has(schema)) return [];
   seen.add(schema);
 
-  const entries: ArgumentEntry[] = [];
-  const properties = schema.properties;
-  if (isRecord(properties)) {
-    for (const [name, value] of Object.entries(properties)) {
-      if (!isRecord(value)) continue;
-      const path = basePath ? `${basePath}.${name}` : name;
-      entries.push({ path, description: normalizeDescription(value.description) });
-      entries.push(...collectArguments(value, path, seen));
-    }
-  }
+  const entries = propertyArguments(schema.properties, basePath, seen);
 
   for (const key of ['items', 'anyOf', 'oneOf', 'allOf'] as const) {
     const value = schema[key];
-    if (Array.isArray(value)) {
-      for (const entry of value) entries.push(...collectArguments(entry, basePath, seen));
-    } else {
-      entries.push(...collectArguments(value, basePath, seen));
-    }
+    const nested = Array.isArray(value) ? value : [value];
+    for (const entry of nested) entries.push(...collectArguments(entry, basePath, seen));
   }
 
   return entries;

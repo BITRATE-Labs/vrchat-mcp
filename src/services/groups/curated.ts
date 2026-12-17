@@ -14,22 +14,8 @@ import {
   type GroupSearchInput,
   type GroupSummary,
 } from '../../models/groups.js';
-import {
-  getMonthKeys,
-  monthKeyToDateTime,
-  parseEventTime,
-  parseIsoDate,
-  toMonthDateTime,
-} from '../events/utils.js';
-import type { CalendarEventRecord } from '../events/utils.js';
-
-interface PageInfo {
-  pages: number;
-  items: number;
-  pageSize: number;
-  offsetStart: number;
-  truncated: boolean;
-}
+import { parseIsoDate, toMonthDateTime, type CalendarEventRecord } from '../events/utils.js';
+import { collectCalendarWindow, type PageInfo } from '../events/calendarWindow.js';
 
 const DEFAULT_GROUP_PAGE_SIZE = 50;
 const DEFAULT_GROUP_MAX_PAGES = 10;
@@ -77,7 +63,7 @@ export async function searchGroups(input: GroupSearchInput): Promise<{
             maxPages,
             maxItems,
           },
-        },
+        }
       );
       const groups = result.data
         .map(toGroupSummary)
@@ -87,7 +73,7 @@ export async function searchGroups(input: GroupSearchInput): Promise<{
         page: result.page as PageInfo | undefined,
         truncated: result.page?.truncated ?? false,
       };
-    },
+    }
   );
 
   return {
@@ -102,7 +88,7 @@ export async function searchGroups(input: GroupSearchInput): Promise<{
 }
 
 export async function resolveGroupId(
-  input: { groupId?: string; shortCode?: string } | undefined,
+  input: { groupId?: string; shortCode?: string } | undefined
 ): Promise<GroupResolution> {
   if (input?.groupId) {
     return { ok: true, groupId: input.groupId, resolvedBy: 'id' };
@@ -118,7 +104,7 @@ export async function resolveGroupId(
   }
   const results = await searchGroups({ query: shortCode, pageSize: 25, maxPages: 2, maxItems: 50 });
   const match = results.groups.find(
-    (group) => group.shortCode?.toLowerCase() === shortCode.toLowerCase(),
+    (group) => group.shortCode?.toLowerCase() === shortCode.toLowerCase()
   );
   if (!match) {
     return {
@@ -132,7 +118,7 @@ export async function resolveGroupId(
 }
 
 export async function getGroupProfile(
-  groupId: string,
+  groupId: string
 ): Promise<{ group: GroupRecord | null; stale: boolean }> {
   const cacheKey = buildCacheKey('groups:profile', { groupId });
   const tags = ['groups', `groups:${groupId}`];
@@ -145,14 +131,14 @@ export async function getGroupProfile(
       const result = await callReadOperationParsed('getGroup', { groupId });
       const group = result.data ?? null;
       return { group };
-    },
+    }
   );
   return { group: value.group, stale };
 }
 
 export async function listGroupPosts(
   groupId: string,
-  input: GroupPostsRecentInput,
+  input: GroupPostsRecentInput
 ): Promise<{
   posts: GroupPostSummary[];
   page?: PageInfo;
@@ -193,7 +179,7 @@ export async function listGroupPosts(
             maxPages,
             maxItems,
           },
-        },
+        }
       );
       const posts = result.data
         .map(toGroupPostSummary)
@@ -203,7 +189,7 @@ export async function listGroupPosts(
         page: result.page as PageInfo | undefined,
         truncated: result.page?.truncated ?? false,
       };
-    },
+    }
   );
 
   return {
@@ -218,7 +204,7 @@ export async function listGroupPosts(
 
 export async function listGroupEvents(
   groupId: string,
-  input: GroupEventsListInput,
+  input: GroupEventsListInput
 ): Promise<{
   events: CalendarEventRecord[];
   page?: PageInfo;
@@ -266,7 +252,7 @@ export async function listGroupEvents(
             maxPages,
             maxItems,
           },
-        },
+        }
       );
       const events = result.data;
       return {
@@ -274,7 +260,7 @@ export async function listGroupEvents(
         page: result.page as PageInfo | undefined,
         truncated: result.page?.truncated ?? false,
       };
-    },
+    }
   );
 
   return {
@@ -291,7 +277,7 @@ export async function listGroupEvents(
 
 export async function getGroupEvent(
   groupId: string,
-  input: GroupEventGetInput,
+  input: GroupEventGetInput
 ): Promise<{ event: GroupCalendarEvent | null; stale: boolean }> {
   const calendarId = typeof input.calendarId === 'string' ? input.calendarId.trim() : '';
   if (!calendarId) {
@@ -308,18 +294,18 @@ export async function getGroupEvent(
       const result = await callReadOperationParsed(
         'getGroupCalendarEvent',
         { groupId, calendarId },
-        {},
+        {}
       );
       const event = result.data ?? null;
       return { event };
-    },
+    }
   );
 
   return { event: value.event ?? null, stale };
 }
 
 export async function getGroupNextEvent(
-  groupId: string,
+  groupId: string
 ): Promise<{ event: GroupNextCalendarEvent | null; stale: boolean }> {
   const cacheKey = buildCacheKey('groups:event:next', { groupId });
   const tags = ['groups', `groups:${groupId}`];
@@ -332,7 +318,7 @@ export async function getGroupNextEvent(
       const result = await callReadOperationParsed('getGroupNextCalendarEvent', { groupId }, {});
       const event = result.data ?? null;
       return { event };
-    },
+    }
   );
 
   return { event: value.event ?? null, stale };
@@ -340,7 +326,7 @@ export async function getGroupNextEvent(
 
 export async function listGroupEventsUpcoming(
   groupId: string,
-  input: GroupEventsUpcomingInput,
+  input: GroupEventsUpcomingInput
 ): Promise<{
   events: CalendarEventRecord[];
   truncated: boolean;
@@ -381,71 +367,16 @@ export async function listGroupEventsUpcoming(
     cacheConfig.groupsTtlMs,
     cacheConfig.groupsStaleTtlMs,
     tags,
-    async () => {
-      const dateKeys = getMonthKeys(fromDate, toDate);
-      const segments: { date: string; page?: PageInfo }[] = [];
-      const collected: CalendarEventRecord[] = [];
-      const seenIds = new Set<string>();
-      let truncated = false;
-
-      for (const date of dateKeys) {
-        const remaining = maxItems - collected.length;
-        if (remaining <= 0) {
-          truncated = true;
-          break;
-        }
-        const result = await callReadOperationParsed(
+    () =>
+      collectCalendarWindow({ fromDate, toDate, maxItems }, (date, remaining) =>
+        callReadOperationParsed(
           'getGroupCalendarEvents',
-          { groupId, date: monthKeyToDateTime(date) },
+          { groupId, date },
           {
-            page: {
-              enabled: true,
-              size: pageSize,
-              maxPages,
-              maxItems: remaining,
-            },
-          },
-        );
-        const data = result.data;
-        const filtered = data.filter((event) => {
-          const ts = parseEventTime(event.startsAt);
-          if (ts === null) return false;
-          return ts >= fromDate.getTime() && ts < toDate.getTime();
-        });
-        for (const event of filtered) {
-          const id = event.id;
-          if (typeof id === 'string') {
-            if (seenIds.has(id)) continue;
-            seenIds.add(id);
+            page: { enabled: true, size: pageSize, maxPages, maxItems: remaining },
           }
-          collected.push(event);
-        }
-        if (result.page) {
-          segments.push({ date, page: result.page as PageInfo });
-        } else {
-          segments.push({ date });
-        }
-        if (result.page?.truncated) {
-          truncated = true;
-        }
-      }
-
-      collected.sort((a, b) => {
-        const aTime = parseEventTime(a?.startsAt);
-        const bTime = parseEventTime(b?.startsAt);
-        if (aTime === null && bTime === null) return 0;
-        if (aTime === null) return 1;
-        if (bTime === null) return -1;
-        return aTime - bTime;
-      });
-
-      const events = collected.slice(0, maxItems);
-      if (events.length < collected.length) {
-        truncated = true;
-      }
-
-      return { events, truncated, segments };
-    },
+        )
+      )
   );
 
   return {
@@ -464,7 +395,7 @@ export async function listGroupEventsUpcoming(
 
 export async function getGroupInstancesOverview(
   groupId: string,
-  maxInstances: number,
+  maxInstances: number
 ): Promise<{ instances: GroupInstanceSummary[]; stale: boolean; totalMembers: number }> {
   const cacheKey = buildCacheKey('groups:instances', { groupId });
   const tags = ['groups', `groups:${groupId}`];
@@ -479,7 +410,7 @@ export async function getGroupInstancesOverview(
         .map(toGroupInstanceSummary)
         .filter((instance): instance is GroupInstanceSummary => Boolean(instance));
       return { instances };
-    },
+    }
   );
 
   const instances = value.instances.slice(0, Math.max(1, maxInstances));

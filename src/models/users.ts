@@ -127,6 +127,7 @@ export const UserGroupsInputSchema = z.strictObject({
 });
 
 export type UserGroupsOutput = z.infer<typeof UserGroupsOutputSchema>;
+export type UserProfileInput = z.infer<typeof UserProfileInputSchema>;
 export type CurrentUserProfileInput = z.infer<typeof CurrentUserProfileInputSchema>;
 export type SelfProfileView = z.infer<typeof SelfProfileViewSchema>;
 export type ProfileUpdateInput = z.infer<typeof ProfileUpdateInputSchema>;

@@ -68,6 +68,8 @@ function wireBody(): unknown {
   return JSON.parse(JSON.stringify(lastWriteCall()?.body ?? null));
 }
 
+const groupPost = { title: 'T', text: 'B', visibility: 'group' as const, sendNotification: false };
+
 describe('group posts service', () => {
   beforeEach(() => {
     cacheManager.invalidateAll();
@@ -76,15 +78,17 @@ describe('group posts service', () => {
   });
 
   describe('createGroupPost', () => {
-    it.each([[42], null])('keeps a successful create successful with malformed legacy roles: %j', async (roleId) => {
-      vi.mocked(callOperation).mockResolvedValueOnce({
-        url: 'u', data: { ...EXISTING_POST, roleId },
-      });
-      await expect(createGroupPost(GROUP_ID, {
-        title: 'T', text: 'B', visibility: 'group', sendNotification: false,
-      })).resolves.toBeNull();
-      expect(callOperation).toHaveBeenCalledTimes(1);
-    });
+    it.each([[42], null])(
+      'keeps a successful create successful with malformed legacy roles: %j',
+      async (roleId) => {
+        vi.mocked(callOperation).mockResolvedValueOnce({
+          url: 'u',
+          data: { ...EXISTING_POST, roleId },
+        });
+        await expect(createGroupPost(GROUP_ID, { ...groupPost })).resolves.toBeNull();
+        expect(callOperation).toHaveBeenCalledTimes(1);
+      }
+    );
 
     it('posts the full body and returns a summary with roleIds mapped from roleId', async () => {
       vi.mocked(callOperation).mockResolvedValueOnce({ url: 'u', data: EXISTING_POST });
@@ -130,12 +134,7 @@ describe('group posts service', () => {
       const invalidate = vi.spyOn(cacheManager, 'invalidateByTag');
       vi.mocked(callOperation).mockResolvedValueOnce({ url: 'u', data: EXISTING_POST });
 
-      await createGroupPost(GROUP_ID, {
-        title: 'T',
-        text: 'B',
-        visibility: 'group',
-        sendNotification: false,
-      });
+      await createGroupPost(GROUP_ID, { ...groupPost });
 
       expect(invalidate).toHaveBeenCalledWith(`groups:${GROUP_ID}`);
       invalidate.mockRestore();
@@ -146,12 +145,7 @@ describe('group posts service', () => {
       // whole input would silently POST groupId inside the body.
       vi.mocked(callOperation).mockResolvedValueOnce({ url: 'u', data: EXISTING_POST });
 
-      await createGroupPost(GROUP_ID, {
-        title: 'T',
-        text: 'B',
-        visibility: 'group',
-        sendNotification: false,
-      });
+      await createGroupPost(GROUP_ID, { ...groupPost });
 
       expect(lastWriteCall()?.body).not.toHaveProperty('groupId');
     });
@@ -177,24 +171,14 @@ describe('group posts service', () => {
       // Creation is not idempotent: reporting an error here would invite a retry that
       // posts twice and could notify the group twice.
       await expect(
-        createGroupPost(GROUP_ID, {
-          title: 'T',
-          text: 'B',
-          visibility: 'group',
-          sendNotification: true,
-        })
+        createGroupPost(GROUP_ID, { ...groupPost, sendNotification: true })
       ).resolves.toBeNull();
     });
 
     it('rejects an empty title before calling the API', async () => {
-      await expect(
-        createGroupPost(GROUP_ID, {
-          title: '',
-          text: 'B',
-          visibility: 'group',
-          sendNotification: false,
-        })
-      ).rejects.toThrow(/title, text, and visibility/);
+      await expect(createGroupPost(GROUP_ID, { ...groupPost, title: '' })).rejects.toThrow(
+        /title, text, and visibility/
+      );
       expect(callOperation).not.toHaveBeenCalled();
     });
   });
@@ -204,27 +188,43 @@ describe('group posts service', () => {
       { fields: { roleIds: [ROLE_ID] }, requestedRoles: undefined, expectedRoles: [ROLE_ID] },
       { fields: { roleIds: [ROLE_ID] }, requestedRoles: [], expectedRoles: [] },
       { fields: { roleIds: [], roleId: [ROLE_ID] }, requestedRoles: undefined, expectedRoles: [] },
-    ])('preserves or explicitly clears plural roles in title-only edits: %j', async ({ fields, requestedRoles, expectedRoles }) => {
-      const currentPost = { ...EXISTING_POST, roleId: undefined, ...fields };
-      mockPostsPage([currentPost]);
-      vi.mocked(callOperation).mockResolvedValueOnce({ url: 'u', data: currentPost });
-      await updateGroupPost(GROUP_ID, {
-        postId: POST_ID, title: 'Updated doors', roleIds: requestedRoles, sendNotification: false,
-      });
-      expect(wireBody()).toEqual({
-        title: 'Updated doors', text: 'Come join us.', visibility: 'group',
-        roleIds: expectedRoles, imageId: IMAGE_ID, sendNotification: false,
-      });
-    });
+    ])(
+      'preserves or explicitly clears plural roles in title-only edits: %j',
+      async ({ fields, requestedRoles, expectedRoles }) => {
+        const currentPost = { ...EXISTING_POST, roleId: undefined, ...fields };
+        mockPostsPage([currentPost]);
+        vi.mocked(callOperation).mockResolvedValueOnce({ url: 'u', data: currentPost });
+        await updateGroupPost(GROUP_ID, {
+          postId: POST_ID,
+          title: 'Updated doors',
+          roleIds: requestedRoles,
+          sendNotification: false,
+        });
+        expect(wireBody()).toEqual({
+          title: 'Updated doors',
+          text: 'Come join us.',
+          visibility: 'group',
+          roleIds: expectedRoles,
+          imageId: IMAGE_ID,
+          sendNotification: false,
+        });
+      }
+    );
 
     it.each([
-      { roleId: [42] }, { roleId: null },
-      { roleIds: [42], roleId: [ROLE_ID] }, { roleIds: null, roleId: [ROLE_ID] },
+      { roleId: [42] },
+      { roleId: null },
+      { roleIds: [42], roleId: [ROLE_ID] },
+      { roleIds: null, roleId: [ROLE_ID] },
     ])('rejects malformed lookup roles before writing: %j', async (fields) => {
       mockPostsPage([{ ...EXISTING_POST, ...fields }]);
-      await expect(updateGroupPost(GROUP_ID, {
-        postId: POST_ID, title: 'Updated doors', sendNotification: false,
-      })).rejects.toThrow();
+      await expect(
+        updateGroupPost(GROUP_ID, {
+          postId: POST_ID,
+          title: 'Updated doors',
+          sendNotification: false,
+        })
+      ).rejects.toThrow();
       expect(callOperation).not.toHaveBeenCalled();
     });
 

@@ -349,6 +349,16 @@ class AuthManager {
     return new URLSearchParams(body);
   }
 
+  private loginInstructions(stage: 'initial' | 'totp' | 'emailOtp') {
+    const showOtp = stage === 'totp' || stage === 'emailOtp';
+    const codeLabel = stage === 'emailOtp' ? 'Email verification code' : 'Authenticator code';
+    const codeHelp =
+      stage === 'emailOtp'
+        ? 'Check your VRChat account email for the one-time code.'
+        : 'Open your authenticator app and enter the current six-digit code.';
+    return { showOtp, codeLabel, codeHelp };
+  }
+
   private renderForm(
     res: ServerResponse,
     token: string,
@@ -360,12 +370,7 @@ class AuthManager {
     } = {}
   ) {
     const stage = options.stage ?? 'initial';
-    const showOtp = stage === 'totp' || stage === 'emailOtp';
-    const codeLabel = stage === 'emailOtp' ? 'Email verification code' : 'Authenticator code';
-    const codeHelp =
-      stage === 'emailOtp'
-        ? 'Check your VRChat account email for the one-time code.'
-        : 'Open your authenticator app and enter the current six-digit code.';
+    const { showOtp, codeLabel, codeHelp } = this.loginInstructions(stage);
     const usernameHint = options.usernameHint ? escapeHtml(options.usernameHint) : '';
     const error = options.error ? escapeHtml(options.error) : undefined;
     const notice = options.notice ? escapeHtml(options.notice) : undefined;
