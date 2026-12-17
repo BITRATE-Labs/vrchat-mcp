@@ -1,26 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import path from 'node:path';
-import { clearSpecCache } from '../../src/core/spec.js';
+import { describe, it, expect } from 'vitest';
+import { useTestSpec } from '../helpers/fixture-spec.js';
 import { getOperationDetails } from '../../src/core/operationDetails.js';
 
-const fixtureSpecPath = path.join(process.cwd(), 'test', 'fixtures', 'spec.yaml');
-
 describe('operation details', () => {
-  const prevSpec = process.env.VRCHAT_MCP_SPEC_URL;
-
-  beforeEach(() => {
-    process.env.VRCHAT_MCP_SPEC_URL = fixtureSpecPath;
-    clearSpecCache();
-  });
-
-  afterEach(() => {
-    if (prevSpec === undefined) {
-      delete process.env.VRCHAT_MCP_SPEC_URL;
-    } else {
-      process.env.VRCHAT_MCP_SPEC_URL = prevSpec;
-    }
-    clearSpecCache();
-  });
+  useTestSpec();
 
   it('returns path params and resolved request body schema', async () => {
     const details = await getOperationDetails('updateUser');
@@ -46,8 +29,7 @@ describe('operation details', () => {
     expect(details.requestBody?.schemaRef).toBe('#/components/schemas/UpdateUserRequest');
 
     const schema = details.requestBody?.schema as
-      | { type?: unknown; properties?: Record<string, unknown> }
-      | undefined;
+      { type?: unknown; properties?: Record<string, unknown> } | undefined;
     expect(schema?.type).toBe('object');
     expect(schema?.properties?.pronouns).toEqual({ type: 'string' });
     expect(schema?.properties?.bio).toBeUndefined();

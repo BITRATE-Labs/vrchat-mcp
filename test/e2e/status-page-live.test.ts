@@ -84,7 +84,8 @@ function expectStatusPageItems(items: StatusPageItem[] | undefined, maxItems: nu
     expect(typeof item.name).toBe('string');
     if (!item.latestUpdate) continue;
     expect(typeof item.latestUpdate.id).toBe('string');
-    if (item.latestUpdate.status !== undefined) expect(typeof item.latestUpdate.status).toBe('string');
+    if (item.latestUpdate.status !== undefined)
+      expect(typeof item.latestUpdate.status).toBe('string');
     if (item.latestUpdate.body !== undefined) expect(typeof item.latestUpdate.body).toBe('string');
     if (item.latestUpdate.displayAt !== undefined) {
       expect(typeof item.latestUpdate.displayAt).toBe('string');
@@ -109,6 +110,52 @@ async function retryTransientStatusPageFailure(check: () => Promise<void>): Prom
     }
   }
   throw lastError;
+}
+
+function expectComponents(structured: StatusPageOverview) {
+  expectFiniteNumber(structured.components?.total);
+  expectFiniteNumber(structured.components?.nonOperational);
+  expect(structured.components?.total).toBeGreaterThan(0);
+  expect(structured.components?.nonOperational).toBeGreaterThanOrEqual(0);
+  expect(structured.components?.nonOperational).toBeLessThanOrEqual(
+    structured.components?.total as number
+  );
+  expect(structured.components?.nonOperationalItems?.length ?? 0).toBeLessThanOrEqual(3);
+  for (const component of structured.components?.nonOperationalItems ?? []) {
+    expect(typeof component.id).toBe('string');
+    expect(typeof component.name).toBe('string');
+    expect(COMPONENT_STATUSES.has(String(component.status))).toBe(true);
+  }
+}
+
+function expectIncidentCountsAndLists(structured: StatusPageOverview, maxItems: number) {
+  expectFiniteNumber(structured.incidents?.unresolvedCount);
+  expectFiniteNumber(structured.incidents?.recentCount);
+  expectFiniteNumber(structured.maintenances?.activeCount);
+  expectFiniteNumber(structured.maintenances?.upcomingCount);
+  expectStatusPageItems(structured.incidents?.unresolved, maxItems);
+  expectStatusPageItems(structured.incidents?.recent, maxItems);
+  expectStatusPageItems(structured.maintenances?.active, maxItems);
+  expectStatusPageItems(structured.maintenances?.upcoming, maxItems);
+}
+
+function expectMetricRanges(structured: StatusPageOverview) {
+  expect(Array.isArray(structured.graphs)).toBe(true);
+  if ((structured.graphs?.length ?? 0) === 0) {
+    expect(Array.isArray(structured.notes)).toBe(true);
+    expect(structured.notes?.some((note) => String(note).includes('graph'))).toBe(true);
+  } else {
+    for (const graph of structured.graphs ?? []) {
+      expect(typeof graph.key).toBe('string');
+      expectFiniteNumber(graph.samples);
+      expect(graph.samples).toBeGreaterThanOrEqual(0);
+
+      const range = graph.unit === 'percent' ? { min: 0, max: 100 } : { min: 0 };
+      expectNullableMetric(graph.current, range);
+      expectNullableMetric(graph.min, range);
+      expectNullableMetric(graph.max, range);
+    }
+  }
 }
 
 describeLive('mcp e2e (live status page)', () => {
@@ -143,47 +190,13 @@ describeLive('mcp e2e (live status page)', () => {
         expect(STATUS_INDICATORS.has(String(structured.status?.indicator))).toBe(true);
         expect(typeof structured.status?.description).toBe('string');
 
-        expectFiniteNumber(structured.components?.total);
-        expectFiniteNumber(structured.components?.nonOperational);
-        expect(structured.components?.total).toBeGreaterThan(0);
-        expect(structured.components?.nonOperational).toBeGreaterThanOrEqual(0);
-        expect(structured.components?.nonOperational).toBeLessThanOrEqual(
-          structured.components?.total as number,
-        );
-        expect(structured.components?.nonOperationalItems?.length ?? 0).toBeLessThanOrEqual(3);
-        for (const component of structured.components?.nonOperationalItems ?? []) {
-          expect(typeof component.id).toBe('string');
-          expect(typeof component.name).toBe('string');
-          expect(COMPONENT_STATUSES.has(String(component.status))).toBe(true);
-        }
+        expectComponents(structured);
 
-        expectFiniteNumber(structured.incidents?.unresolvedCount);
-        expectFiniteNumber(structured.incidents?.recentCount);
-        expectFiniteNumber(structured.maintenances?.activeCount);
-        expectFiniteNumber(structured.maintenances?.upcomingCount);
-        expectStatusPageItems(structured.incidents?.unresolved, maxItems);
-        expectStatusPageItems(structured.incidents?.recent, maxItems);
-        expectStatusPageItems(structured.maintenances?.active, maxItems);
-        expectStatusPageItems(structured.maintenances?.upcoming, maxItems);
+        expectIncidentCountsAndLists(structured, maxItems);
 
-        expect(Array.isArray(structured.graphs)).toBe(true);
-        if ((structured.graphs?.length ?? 0) === 0) {
-          expect(Array.isArray(structured.notes)).toBe(true);
-          expect(structured.notes?.some((note) => String(note).includes('graph'))).toBe(true);
-        } else {
-          for (const graph of structured.graphs ?? []) {
-            expect(typeof graph.key).toBe('string');
-            expectFiniteNumber(graph.samples);
-            expect(graph.samples).toBeGreaterThanOrEqual(0);
-
-            const range = graph.unit === 'percent' ? { min: 0, max: 100 } : { min: 0 };
-            expectNullableMetric(graph.current, range);
-            expectNullableMetric(graph.min, range);
-            expectNullableMetric(graph.max, range);
-          }
-        }
+        expectMetricRanges(structured);
       });
     },
-    E2E_TIMEOUT_MS,
+    E2E_TIMEOUT_MS
   );
 });

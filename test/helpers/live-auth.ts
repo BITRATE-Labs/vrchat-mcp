@@ -1,5 +1,5 @@
 import type { Client } from '@modelcontextprotocol/sdk/client';
-import { createInterface } from 'node:readline';
+import { waitForEnter } from '../../scripts/client-options.js';
 import type { LiveConfig } from './live-config.js';
 
 function isLoggedIn(result: unknown): boolean {
@@ -11,9 +11,7 @@ function isLoggedIn(result: unknown): boolean {
 
 function isToolError(result: unknown): boolean {
   return Boolean(
-    result &&
-      typeof result === 'object' &&
-      (result as { isError?: unknown }).isError === true,
+    result && typeof result === 'object' && (result as { isError?: unknown }).isError === true
   );
 }
 
@@ -29,28 +27,9 @@ async function hasUsableSession(client: Client): Promise<boolean> {
   }
 }
 
-async function waitForEnter(timeoutMs?: number): Promise<boolean> {
-  if (!process.stdin.isTTY) return false;
-  return await new Promise((resolve) => {
-    const rl = createInterface({ input: process.stdin, output: process.stderr });
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    if (timeoutMs && timeoutMs > 0) {
-      timer = setTimeout(() => {
-        rl.close();
-        resolve(false);
-      }, timeoutMs);
-    }
-    rl.question('Press ENTER after you finish logging in...\n', () => {
-      if (timer) clearTimeout(timer);
-      rl.close();
-      resolve(true);
-    });
-  });
-}
-
 export async function ensureLoggedIn(
   client: Client,
-  liveConfig?: LiveConfig | null,
+  liveConfig?: LiveConfig | null
 ): Promise<void> {
   if (await hasUsableSession(client)) return;
 
@@ -63,13 +42,11 @@ export async function ensureLoggedIn(
 
   if (!process.stdin.isTTY) {
     throw new Error(
-      'Not logged in and stdin is not a TTY. Run in an interactive shell or provide a valid cookie file.',
+      'Not logged in and stdin is not a TTY. Run in an interactive shell or provide a valid cookie file.'
     );
   }
 
-  const timeoutMs = liveConfig?.loginTimeoutSec
-    ? liveConfig.loginTimeoutSec * 1000
-    : undefined;
+  const timeoutMs = liveConfig?.loginTimeoutSec ? liveConfig.loginTimeoutSec * 1000 : undefined;
   const waited = await waitForEnter(timeoutMs);
   if (!waited) {
     throw new Error('Login prompt timed out.');

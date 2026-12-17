@@ -21,44 +21,34 @@ import {
 } from '../../services/instances/index.js';
 import { readOnlyToolAnnotations, writeToolAnnotations } from '../../utils/toolAnnotations.js';
 import { toolName } from '../../utils/toolNames.js';
-import { textContent, toolError } from '../../utils/toolResponses.js';
-
-async function instanceResult(run: () => Promise<Record<string, unknown>>) {
-  try {
-    const payload = await run();
-    return { content: textContent(JSON.stringify(payload, null, 2)), structuredContent: payload };
-  } catch (err) {
-    return toolError(err instanceof Error ? err.message : 'Unknown error');
-  }
-}
+import { toolResult, withToolErrors } from '../../utils/toolResponses.js';
 
 export function registerCuratedInstanceTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.instance.options'),
     {
-      description:
-        'List category and vibe IDs for instances.',
+      description: 'List category and vibe IDs for instances.',
       inputSchema: InstanceOptionsSchema,
       outputSchema: InstanceOptionsOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    (args) =>
-      instanceResult(() => {
-        InstanceOptionsSchema.parse(args);
-        return getInstanceOptions();
-      })
+    withToolErrors(async (args) => {
+      InstanceOptionsSchema.parse(args);
+      return toolResult(await getInstanceOptions());
+    })
   );
 
   server.registerTool(
     toolName('vrchat.instances.discover'),
     {
-      description:
-        'Find discoverable instances. Order can change.',
+      description: 'Find discoverable instances. Order can change.',
       inputSchema: InstanceDiscoverySchema,
       outputSchema: InstanceDiscoveryOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    (args) => instanceResult(() => discoverInstances(InstanceDiscoverySchema.parse(args)))
+    withToolErrors(async (args) =>
+      toolResult(await discoverInstances(InstanceDiscoverySchema.parse(args)))
+    )
   );
 
   server.registerTool(
@@ -69,12 +59,11 @@ export function registerCuratedInstanceTools(server: McpServer): void {
       outputSchema: InstanceCreateOutputSchema,
       annotations: writeToolAnnotations,
     },
-    (args) =>
-      instanceResult(() => {
-        const prepared = prepareInstanceCreate(InstanceCreateSchema.parse(args));
-        if (!prepared.ok) throw new Error(prepared.reason);
-        return createInstance(prepared.request);
-      })
+    withToolErrors(async (args) => {
+      const prepared = prepareInstanceCreate(InstanceCreateSchema.parse(args));
+      if (!prepared.ok) throw new Error(prepared.reason);
+      return toolResult(await createInstance(prepared.request));
+    })
   );
 
   server.registerTool(
@@ -85,28 +74,28 @@ export function registerCuratedInstanceTools(server: McpServer): void {
       outputSchema: InstanceLinkEventOutputSchema,
       annotations: writeToolAnnotations,
     },
-    (args) =>
-      instanceResult(async () => {
-        const input = InstanceLinkEventSchema.parse(args);
-        const result = await linkInstanceToCalendarEvent(input);
-        return {
-          ...result,
-          groupId: input.groupId,
-          calendarId: input.calendarId,
-          location: `${input.worldId}:${input.instanceId}`,
-        };
-      })
+    withToolErrors(async (args) => {
+      const input = InstanceLinkEventSchema.parse(args);
+      const result = await linkInstanceToCalendarEvent(input);
+      return toolResult({
+        ...result,
+        groupId: input.groupId,
+        calendarId: input.calendarId,
+        location: `${input.worldId}:${input.instanceId}`,
+      });
+    })
   );
 
   server.registerTool(
     toolName('vrchat.instance.announce'),
     {
-      description:
-        'Preview a group instance notice. Set send=true while there to post.',
+      description: 'Preview a group instance notice. Set send=true while there to post.',
       inputSchema: InstanceAnnouncementSchema,
       outputSchema: InstanceAnnouncementOutputSchema,
       annotations: writeToolAnnotations,
     },
-    (args) => instanceResult(() => announceToInstance(InstanceAnnouncementSchema.parse(args)))
+    withToolErrors(async (args) =>
+      toolResult(await announceToInstance(InstanceAnnouncementSchema.parse(args)))
+    )
   );
 }

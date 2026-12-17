@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { FakeServer } from '../../helpers/fake-server.js';
+import { registeredTool } from '../../helpers/fake-server.js';
 
 vi.mock('../../../src/services/friends/index.js', () => ({
   searchFriends: vi.fn(),
@@ -27,23 +26,17 @@ describe('curated friend tools', () => {
       query: 'Test',
       includeOffline: true,
       totalFriends: 1,
-      matches: [
-        { userId: 'u1', displayName: 'Test', matchScore: 100, matchType: 'exact' },
-      ],
+      matches: [{ userId: 'u1', displayName: 'Test', matchScore: 100, matchType: 'exact' }],
     });
 
-    const server = new FakeServer();
-    registerCuratedFriendTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_friends_search');
+    const tool = registeredTool(registerCuratedFriendTools, 'vrchat_friends_search');
 
     const result = await Promise.resolve(tool!.handler({ query: 'Test' }));
     expect(result).toMatchObject({ structuredContent: { totalFriends: 1 } });
   });
 
   it('requires a non-empty search query', async () => {
-    const server = new FakeServer();
-    registerCuratedFriendTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_friends_search');
+    const tool = registeredTool(registerCuratedFriendTools, 'vrchat_friends_search');
 
     const result = await Promise.resolve(tool!.handler({ query: '   ' }));
     expect(result).toMatchObject({ isError: true });
@@ -63,9 +56,7 @@ describe('curated friend tools', () => {
       },
     });
 
-    const server = new FakeServer();
-    registerCuratedFriendTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_friends_list');
+    const tool = registeredTool(registerCuratedFriendTools, 'vrchat_friends_list');
 
     const result = await Promise.resolve(tool!.handler({}));
     expect(result).toMatchObject({
@@ -116,9 +107,7 @@ describe('curated friend tools', () => {
       },
     });
 
-    const server = new FakeServer();
-    registerCuratedFriendTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_friends_overview');
+    const tool = registeredTool(registerCuratedFriendTools, 'vrchat_friends_overview');
 
     const result = await Promise.resolve(tool!.handler({}));
     expect(result).toMatchObject({
@@ -146,9 +135,7 @@ describe('curated friend tools', () => {
       group: null,
     });
 
-    const server = new FakeServer();
-    registerCuratedFriendTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_friend_details');
+    const tool = registeredTool(registerCuratedFriendTools, 'vrchat_friend_details');
 
     const result = await Promise.resolve(tool!.handler({ name: 'Test' }));
     expect(result).toMatchObject({
@@ -157,9 +144,7 @@ describe('curated friend tools', () => {
   });
 
   it('requires name or userId for friend details', async () => {
-    const server = new FakeServer();
-    registerCuratedFriendTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_friend_details');
+    const tool = registeredTool(registerCuratedFriendTools, 'vrchat_friend_details');
 
     const result = await Promise.resolve(tool!.handler({}));
     expect(result).toMatchObject({ isError: true });
@@ -173,9 +158,7 @@ describe('curated friend tools', () => {
       nextSteps: ['vrchat_friends_search'],
     });
 
-    const server = new FakeServer();
-    registerCuratedFriendTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_friend_details');
+    const tool = registeredTool(registerCuratedFriendTools, 'vrchat_friend_details');
 
     const result = await Promise.resolve(tool!.handler({ name: 'Missing' }));
     expect(result).toMatchObject({ isError: true });

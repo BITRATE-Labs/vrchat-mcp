@@ -1,5 +1,5 @@
 import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { getConfig } from '../../config/index.js';
+import { profileMemo } from './vrcx/options.js';
 import { shapeReadData } from '../../core/readTools.js';
 import {
   WorldFavoritesInputSchema,
@@ -21,7 +21,33 @@ import {
 import { getVrcxWorldMemo } from '../../services/vrcx/index.js';
 import { readOnlyToolAnnotations } from '../../utils/toolAnnotations.js';
 import { toolName } from '../../utils/toolNames.js';
-import { textContent, toolError } from '../../utils/toolResponses.js';
+import { toolError, toolResult, withToolErrors } from '../../utils/toolResponses.js';
+
+function worldList(
+  { worlds, page, stale }: Awaited<ReturnType<typeof searchWorlds>>,
+  includeTags?: boolean
+) {
+  return {
+    total: worlds.length,
+    stale,
+    page,
+    worlds,
+    notes: includeTags ? ['Tags are included verbatim and may be noisy.'] : undefined,
+  };
+}
+
+async function resolveToolWorld(args?: { worldId?: string; name?: string }) {
+  const resolved = await resolveWorldId({ worldId: args?.worldId, name: args?.name });
+  if (resolved.ok) return resolved;
+  return {
+    ok: false,
+    error: toolError(resolved.reason, {
+      status: resolved.status,
+      message: resolved.reason,
+      nextSteps: resolved.nextSteps,
+    }),
+  } as const;
+}
 
 export function registerCuratedWorldTools(server: McpServer): void {
   server.registerTool(
@@ -32,34 +58,17 @@ export function registerCuratedWorldTools(server: McpServer): void {
       outputSchema: WorldSearchOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const query = String(args?.query ?? '').trim();
-        if (!query) return toolError('query is required');
+    withToolErrors(async (args) => {
+      const query = String(args?.query ?? '').trim();
+      if (!query) return toolError('query is required');
 
-        const { worlds, page, stale } = await searchWorlds({
-          ...(args ?? {}),
-          query,
-        });
+      const result = await searchWorlds({
+        ...(args ?? {}),
+        query,
+      });
 
-        const payload = {
-          query,
-          total: worlds.length,
-          stale,
-          page,
-          worlds,
-          notes: args?.includeTags ? ['Tags are included verbatim and may be noisy.'] : undefined,
-        };
-
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+      return toolResult({ query, ...worldList(result, args?.includeTags) });
+    })
   );
 
   server.registerTool(
@@ -70,29 +79,13 @@ export function registerCuratedWorldTools(server: McpServer): void {
       outputSchema: WorldFavoritesOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const { worlds, page, stale } = await listFavoriteWorlds({
-          ...(args ?? {}),
-        });
+    withToolErrors(async (args) => {
+      const result = await listFavoriteWorlds({
+        ...(args ?? {}),
+      });
 
-        const payload = {
-          total: worlds.length,
-          stale,
-          page,
-          worlds,
-          notes: args?.includeTags ? ['Tags are included verbatim and may be noisy.'] : undefined,
-        };
-
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+      return toolResult(worldList(result, args?.includeTags));
+    })
   );
 
   server.registerTool(
@@ -103,59 +96,25 @@ export function registerCuratedWorldTools(server: McpServer): void {
       outputSchema: WorldProfileOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const resolved = await resolveWorldId({
-          worldId: args?.worldId,
-          name: args?.name,
-        });
-        if (!resolved.ok) {
-          return toolError(resolved.reason, {
-            status: resolved.status,
-            message: resolved.reason,
-            nextSteps: resolved.nextSteps,
-          });
-        }
+    withToolErrors(async (args) => {
+      const resolved = await resolveToolWorld(args);
+      if (!resolved.ok) return resolved.error;
 
-        const result = await getWorldProfile(resolved.worldId);
-        const shaped = shapeReadData(result.world, {
-          fields: args?.fields,
-          compact: args?.compact,
-          maxArrayLength: args?.maxArrayLength,
-        });
+      const result = await getWorldProfile(resolved.worldId);
+      const shaped = shapeReadData(result.world, args);
 
-        let vrcxMemo: { editedAt: string | null; memo: string | null } | undefined;
-        try {
-          const config = getConfig();
-          const memoResult = await getVrcxWorldMemo({
-            enabled: config.vrcx.enabled,
-            databasePath: config.vrcx.databasePath,
-            worldDbPath: config.vrcx.worldDbPath,
-            worldId: resolved.worldId,
-          });
-          if (memoResult.ok && (memoResult.memo || memoResult.editedAt)) {
-            vrcxMemo = { editedAt: memoResult.editedAt, memo: memoResult.memo };
-          }
-        } catch {
-          // ignore VRCX errors; world profile should still work
-        }
+      const vrcxMemo = await profileMemo((options) =>
+        getVrcxWorldMemo({ ...options, worldId: resolved.worldId })
+      );
 
-        const payload = {
-          worldId: resolved.worldId,
-          resolvedBy: resolved.resolvedBy,
-          stale: result.stale,
-          world: shaped,
-          vrcxMemo,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+      return toolResult({
+        worldId: resolved.worldId,
+        resolvedBy: resolved.resolvedBy,
+        stale: result.stale,
+        world: shaped,
+        vrcxMemo,
+      });
+    })
   );
 
   server.registerTool(
@@ -166,35 +125,17 @@ export function registerCuratedWorldTools(server: McpServer): void {
       outputSchema: WorldInstancesOverviewOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const resolved = await resolveWorldId({
-          worldId: args?.worldId,
-          name: args?.name,
-        });
-        if (!resolved.ok) {
-          return toolError(resolved.reason, {
-            status: resolved.status,
-            message: resolved.reason,
-            nextSteps: resolved.nextSteps,
-          });
-        }
+    withToolErrors(async (args) => {
+      const resolved = await resolveToolWorld(args);
+      if (!resolved.ok) return resolved.error;
 
-        const result = await getWorldInstancesOverview(resolved.worldId);
-        const payload = {
-          worldId: resolved.worldId,
-          resolvedBy: resolved.resolvedBy,
-          stale: result.stale,
-          instances: result.summary,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+      const result = await getWorldInstancesOverview(resolved.worldId);
+      return toolResult({
+        worldId: resolved.worldId,
+        resolvedBy: resolved.resolvedBy,
+        stale: result.stale,
+        instances: result.summary,
+      });
+    })
   );
 }

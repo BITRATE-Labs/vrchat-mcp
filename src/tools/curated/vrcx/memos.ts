@@ -1,5 +1,5 @@
 import { type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { getConfig } from '../../../config/index.js';
+import { vrcxOptions } from './options.js';
 import {
   VrcxAvatarMemoInputSchema,
   VrcxAvatarMemoOutputSchema,
@@ -15,7 +15,7 @@ import {
 } from '../../../services/vrcx/index.js';
 import { readOnlyToolAnnotations } from '../../../utils/toolAnnotations.js';
 import { toolName } from '../../../utils/toolNames.js';
-import { textContent, toolError } from '../../../utils/toolResponses.js';
+import { toolError, toolResult, withToolErrors } from '../../../utils/toolResponses.js';
 
 export function registerVrcxMemoTools(server: McpServer): void {
   server.registerTool(
@@ -26,31 +26,19 @@ export function registerVrcxMemoTools(server: McpServer): void {
       outputSchema: VrcxUserMemoOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = VrcxUserMemoInputSchema.parse(args);
-        const config = getConfig();
-        const result = await getVrcxUserMemo({
-          enabled: config.vrcx.enabled,
-          databasePath: config.vrcx.databasePath,
-          worldDbPath: config.vrcx.worldDbPath,
-          userId: input.userId,
-        });
-        if (!result.ok) return toolError(result.reason, result);
-        const payload = {
-          userId: result.userId,
-          editedAt: result.editedAt,
-          memo: result.memo,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    withToolErrors(async (args) => {
+      const input = VrcxUserMemoInputSchema.parse(args);
+      const result = await getVrcxUserMemo({
+        ...vrcxOptions(),
+        userId: input.userId,
+      });
+      if (!result.ok) return toolError(result.reason, result);
+      return toolResult({
+        userId: result.userId,
+        editedAt: result.editedAt,
+        memo: result.memo,
+      });
+    })
   );
 
   server.registerTool(
@@ -61,31 +49,19 @@ export function registerVrcxMemoTools(server: McpServer): void {
       outputSchema: VrcxWorldMemoOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = VrcxWorldMemoInputSchema.parse(args);
-        const config = getConfig();
-        const result = await getVrcxWorldMemo({
-          enabled: config.vrcx.enabled,
-          databasePath: config.vrcx.databasePath,
-          worldDbPath: config.vrcx.worldDbPath,
-          worldId: input.worldId,
-        });
-        if (!result.ok) return toolError(result.reason, result);
-        const payload = {
-          worldId: result.worldId,
-          editedAt: result.editedAt,
-          memo: result.memo,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    withToolErrors(async (args) => {
+      const input = VrcxWorldMemoInputSchema.parse(args);
+      const result = await getVrcxWorldMemo({
+        ...vrcxOptions(),
+        worldId: input.worldId,
+      });
+      if (!result.ok) return toolError(result.reason, result);
+      return toolResult({
+        worldId: result.worldId,
+        editedAt: result.editedAt,
+        memo: result.memo,
+      });
+    })
   );
 
   server.registerTool(
@@ -96,30 +72,18 @@ export function registerVrcxMemoTools(server: McpServer): void {
       outputSchema: VrcxAvatarMemoOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = VrcxAvatarMemoInputSchema.parse(args);
-        const config = getConfig();
-        const result = await getVrcxAvatarMemo({
-          enabled: config.vrcx.enabled,
-          databasePath: config.vrcx.databasePath,
-          worldDbPath: config.vrcx.worldDbPath,
-          avatarId: input.avatarId,
-        });
-        if (!result.ok) return toolError(result.reason, result);
-        const payload = {
-          avatarId: result.avatarId,
-          editedAt: result.editedAt,
-          memo: result.memo,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    withToolErrors(async (args) => {
+      const input = VrcxAvatarMemoInputSchema.parse(args);
+      const result = await getVrcxAvatarMemo({
+        ...vrcxOptions(),
+        avatarId: input.avatarId,
+      });
+      if (!result.ok) return toolError(result.reason, result);
+      return toolResult({
+        avatarId: result.avatarId,
+        editedAt: result.editedAt,
+        memo: result.memo,
+      });
+    })
   );
 }

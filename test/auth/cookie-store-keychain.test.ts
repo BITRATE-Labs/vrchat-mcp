@@ -1,5 +1,5 @@
+import { saveCookieEnvironment, cookieUrl, buildJar } from '../helpers/cookie-env.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { CookieJar, type SerializedCookieJar } from 'tough-cookie';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,26 +14,8 @@ vi.mock('keytar', () => ({
   default: keytarMock,
 }));
 
-const cookieUrl = 'https://api.vrchat.cloud';
-
-function buildJar(): CookieJar {
-  const jar = new CookieJar();
-  jar.setCookieSync('auth=token; Domain=vrchat.cloud; Path=/', cookieUrl);
-  return jar;
-}
-
-async function serializeJar(jar: CookieJar): Promise<SerializedCookieJar> {
-  return await new Promise((resolve, reject) => {
-    jar.serialize((err, serialized) => {
-      if (err || !serialized) return reject(err ?? new Error('Failed to serialize jar'));
-      resolve(serialized);
-    });
-  });
-}
-
 describe('cookie store (keychain)', () => {
-  const prevStore = process.env.VRCHAT_MCP_COOKIE_STORE;
-  const prevFile = process.env.VRCHAT_MCP_COOKIE_FILE;
+  const restoreCookieEnvironment = saveCookieEnvironment();
   let tempDir: string | null = null;
 
   beforeEach(() => {
@@ -47,16 +29,7 @@ describe('cookie store (keychain)', () => {
   });
 
   afterEach(() => {
-    if (prevStore === undefined) {
-      delete process.env.VRCHAT_MCP_COOKIE_STORE;
-    } else {
-      process.env.VRCHAT_MCP_COOKIE_STORE = prevStore;
-    }
-    if (prevFile === undefined) {
-      delete process.env.VRCHAT_MCP_COOKIE_FILE;
-    } else {
-      process.env.VRCHAT_MCP_COOKIE_FILE = prevFile;
-    }
+    restoreCookieEnvironment();
     if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
     tempDir = null;
   });
@@ -69,7 +42,8 @@ describe('cookie store (keychain)', () => {
     await store.save(jar);
     expect(keytarMock.setPassword).toHaveBeenCalledTimes(1);
 
-    const serialized = await serializeJar(jar);
+    const serialized = await jar.serialize();
+    if (!serialized) throw new Error('Failed to serialize jar');
     keytarMock.getPassword.mockResolvedValueOnce(JSON.stringify(serialized));
 
     const loaded = await store.load();

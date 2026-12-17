@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerCuratedStatusTools } from '../../../src/tools/curated/status.js';
-import { FakeServer } from '../../helpers/fake-server.js';
+import { registeredTool } from '../../helpers/fake-server.js';
 import { getCurrentStatus, updateStatus } from '../../../src/services/status/index.js';
 
 vi.mock('../../../src/services/status/index.js', () => ({
@@ -22,9 +21,7 @@ describe('curated status tools', () => {
       statusDescription: 'Hello',
     });
 
-    const server = new FakeServer();
-    registerCuratedStatusTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_status_get');
+    const tool = registeredTool(registerCuratedStatusTools, 'vrchat_status_get');
     expect(tool).toBeTruthy();
     const result = await tool!.handler({});
     expect(getCurrentStatus).toHaveBeenCalled();
@@ -43,9 +40,7 @@ describe('curated status tools', () => {
       status: 'busy',
       statusDescription: 'Testing',
     });
-    const server = new FakeServer();
-    registerCuratedStatusTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_status_set');
+    const tool = registeredTool(registerCuratedStatusTools, 'vrchat_status_set');
     expect(tool).toBeTruthy();
     const result = await tool!.handler({ color: 'red', description: 'Testing' });
 
@@ -64,9 +59,7 @@ describe('curated status tools', () => {
 
   it('returns tool error when status get fails', async () => {
     vi.mocked(getCurrentStatus).mockRejectedValue(new Error('Boom'));
-    const server = new FakeServer();
-    registerCuratedStatusTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_status_get');
+    const tool = registeredTool(registerCuratedStatusTools, 'vrchat_status_get');
     const result = await tool!.handler({});
 
     expect(result).toMatchObject({
@@ -78,9 +71,7 @@ describe('curated status tools', () => {
 
   it('returns tool error when status set fails', async () => {
     vi.mocked(updateStatus).mockRejectedValue(new Error('Nope'));
-    const server = new FakeServer();
-    registerCuratedStatusTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_status_set');
+    const tool = registeredTool(registerCuratedStatusTools, 'vrchat_status_set');
     const result = await tool!.handler({ status: 'active' });
 
     expect(result).toMatchObject({
@@ -90,35 +81,28 @@ describe('curated status tools', () => {
     expect(content[0]?.text).toContain('Nope');
   });
 
-  it('rejects description-only status set at schema level', async () => {
-    const server = new FakeServer();
-    registerCuratedStatusTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_status_set');
-    const result = (await tool!.handler({ description: '' })) as {
-      isError?: boolean;
-      content: { type: string; text?: string }[];
-    };
+  for (const { title, args, message } of [
+    {
+      title: 'rejects description-only status set at schema level',
+      args: { description: '' },
+      message: 'Provide status or color.',
+    },
+    {
+      title: 'rejects conflicting status and color at schema level',
+      args: { status: 'active', color: 'red' },
+      message: 'maps to status',
+    },
+  ]) {
+    it(title, async () => {
+      const tool = registeredTool(registerCuratedStatusTools, 'vrchat_status_set');
+      const result = (await tool!.handler(args)) as {
+        isError?: boolean;
+        content: { type: string; text?: string }[];
+      };
 
-    expect(result).toMatchObject({
-      isError: true,
+      expect(result).toMatchObject({ isError: true });
+      expect(result.content[0]?.text).toContain(message);
+      expect(updateStatus).not.toHaveBeenCalled();
     });
-    expect(result.content[0]?.text).toContain('Provide status or color.');
-    expect(updateStatus).not.toHaveBeenCalled();
-  });
-
-  it('rejects conflicting status and color at schema level', async () => {
-    const server = new FakeServer();
-    registerCuratedStatusTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_status_set');
-    const result = (await tool!.handler({ status: 'active', color: 'red' })) as {
-      isError?: boolean;
-      content: { type: string; text?: string }[];
-    };
-
-    expect(result).toMatchObject({
-      isError: true,
-    });
-    expect(result.content[0]?.text).toContain('maps to status');
-    expect(updateStatus).not.toHaveBeenCalled();
-  });
+  }
 });

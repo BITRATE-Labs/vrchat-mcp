@@ -1,3 +1,4 @@
+import { assetPage, assetFilters } from '../api/assetQuery.js';
 import type { z } from 'zod';
 import { callReadOperationParsed } from '../api/client.js';
 import { buildCacheKey, cacheConfig, cacheManager } from '../cache.js';
@@ -18,118 +19,10 @@ const CACHE_STALE_TTL_MS = cacheConfig.groupsStaleTtlMs;
 const INSTANCE_TTL_MS = cacheConfig.notificationsTtlMs;
 const INSTANCE_STALE_TTL_MS = cacheConfig.notificationsStaleTtlMs;
 
-const DEFAULT_PAGE_SIZE = 50;
-const DEFAULT_MAX_PAGES = 5;
 type WorldRecord = Partial<z.infer<typeof schemas.World>>;
-type LimitedWorldRecord = Partial<z.infer<typeof schemas.LimitedWorld>>;
-type FavoritedWorldRecord = Partial<z.infer<typeof schemas.FavoritedWorld>>;
-
-interface PageOptions {
-  pageSize: number;
-  maxPages: number;
-  maxItems?: number;
-  offset?: number;
-}
-
-interface WorldSearchParams extends Record<string, unknown> {
-  search?: string;
-  n?: number;
-  offset?: number;
-  featured?: boolean;
-  sort?: string;
-  order?: string;
-  tag?: string;
-  notag?: string;
-  releaseStatus?: string;
-  maxUnityVersion?: string;
-  minUnityVersion?: string;
-  platform?: string;
-  userId?: string;
-}
-
-interface CachedWorldList<T> {
-  worlds: T[];
-  page?: {
-    pages: number;
-    items: number;
-    pageSize: number;
-    offsetStart: number;
-    truncated: boolean;
-  };
-}
-
-function readPageOptions(
-  input: {
-    pageSize?: number;
-    maxPages?: number;
-    maxItems?: number;
-    offset?: number;
-  },
-  defaults: { pageSize: number; maxPages: number }
-): PageOptions {
-  const pageSize =
-    typeof input.pageSize === 'number' ? Math.floor(input.pageSize) : defaults.pageSize;
-  const maxPages =
-    typeof input.maxPages === 'number' ? Math.floor(input.maxPages) : defaults.maxPages;
-  const maxItems = typeof input.maxItems === 'number' ? Math.floor(input.maxItems) : undefined;
-  const offset = typeof input.offset === 'number' ? Math.floor(input.offset) : undefined;
-  return { pageSize, maxPages, maxItems, offset };
-}
-
-async function fetchWorldSearchCached(
-  cacheKeyParams: Record<string, string | number | boolean | null | undefined>,
-  params: WorldSearchParams,
-  page: PageOptions
-): Promise<{ value: CachedWorldList<LimitedWorldRecord>; stale: boolean }> {
-  const cacheKey = buildCacheKey('worlds:search', cacheKeyParams);
-  return await cacheManager.getOrSetStale(
-    cacheKey,
-    CACHE_TTL_MS,
-    CACHE_STALE_TTL_MS,
-    ['worlds', 'worlds:search'],
-    async () => {
-      const result = await callReadOperationParsed('searchWorlds', params, {
-        page: {
-          enabled: true,
-          size: page.pageSize,
-          maxPages: page.maxPages,
-          maxItems: page.maxItems,
-          offset: page.offset,
-        },
-      });
-      return { worlds: result.data, page: result.page };
-    }
-  );
-}
-
-async function fetchWorldFavoritesCached(
-  cacheKeyParams: Record<string, string | number | boolean | null | undefined>,
-  params: WorldSearchParams,
-  page: PageOptions
-): Promise<{
-  value: CachedWorldList<FavoritedWorldRecord>;
-  stale: boolean;
-}> {
-  const cacheKey = buildCacheKey('worlds:favorites', cacheKeyParams);
-  return await cacheManager.getOrSetStale(
-    cacheKey,
-    CACHE_TTL_MS,
-    CACHE_STALE_TTL_MS,
-    ['worlds', 'worlds:favorites'],
-    async () => {
-      const result = await callReadOperationParsed('getFavoritedWorlds', params, {
-        page: {
-          enabled: true,
-          size: page.pageSize,
-          maxPages: page.maxPages,
-          maxItems: page.maxItems,
-          offset: page.offset,
-        },
-      });
-      return { worlds: result.data, page: result.page };
-    }
-  );
-}
+type WorldListRequest =
+  | { operation: 'searchWorlds'; input: WorldSearchInput }
+  | { operation: 'getFavoritedWorlds'; input: WorldFavoritesInput };
 
 async function fetchWorldProfileCached(
   worldId: string,
@@ -221,47 +114,29 @@ function summarizeInstances(raw: WorldRecord['instances']): WorldInstancesSummar
   };
 }
 
-export async function searchWorlds(input: WorldSearchInput): Promise<{
-  worlds: WorldSummary[];
-  page?: CachedWorldList<WorldRecord>['page'];
-  stale: boolean;
-}> {
-  const page = readPageOptions(input, {
-    pageSize: DEFAULT_PAGE_SIZE,
-    maxPages: DEFAULT_MAX_PAGES,
-  });
-  const cacheKeyParams: Record<string, string | number | boolean | null | undefined> = {
-    search: input.query,
-    n: page.pageSize,
-    maxPages: page.maxPages,
-    maxItems: page.maxItems,
-    offset: page.offset,
-    featured: input.featured,
-    sort: nonEmptyString(input.sort),
-    order: nonEmptyString(input.order),
-    tag: nonEmptyString(input.tag),
-    notag: nonEmptyString(input.notag),
-    releaseStatus: nonEmptyString(input.releaseStatus),
-    maxUnityVersion: nonEmptyString(input.maxUnityVersion),
-    minUnityVersion: nonEmptyString(input.minUnityVersion),
-    platform: nonEmptyString(input.platform),
-  };
-  const params: WorldSearchParams = {
-    search: input.query,
-    n: page.pageSize,
-    offset: page.offset,
-    featured: input.featured,
-    sort: nonEmptyString(input.sort),
-    order: nonEmptyString(input.order),
-    tag: nonEmptyString(input.tag),
-    notag: nonEmptyString(input.notag),
-    releaseStatus: nonEmptyString(input.releaseStatus),
-    maxUnityVersion: nonEmptyString(input.maxUnityVersion),
-    minUnityVersion: nonEmptyString(input.minUnityVersion),
-    platform: nonEmptyString(input.platform),
+async function listWorlds({ operation, input }: WorldListRequest) {
+  const page = assetPage(input);
+  const { size: pageSize, maxPages, maxItems, offset } = page;
+  const params = {
+    search: operation === 'searchWorlds' ? input.query : nonEmptyString(input.query),
+    n: pageSize,
+    offset,
+    ...assetFilters(input),
+    ...(operation === 'getFavoritedWorlds' ? { userId: nonEmptyString(input.userId) } : {}),
   };
 
-  const { value, stale } = await fetchWorldSearchCached(cacheKeyParams, params, page);
+  // Cache the raw page. Tags and AI labels are selected independently for each caller.
+  const scope = operation === 'searchWorlds' ? 'worlds:search' : 'worlds:favorites';
+  const { value, stale } = await cacheManager.getOrSetStale(
+    buildCacheKey(scope, { ...params, maxPages, maxItems }),
+    CACHE_TTL_MS,
+    CACHE_STALE_TTL_MS,
+    ['worlds', scope],
+    async () => {
+      const result = await callReadOperationParsed(operation, params, { page });
+      return { worlds: result.data, page: result.page };
+    }
+  );
   const summaries = value.worlds
     .map(buildWorldSummary)
     .filter((entry): entry is WorldSummary => Boolean(entry));
@@ -273,58 +148,12 @@ export async function searchWorlds(input: WorldSearchInput): Promise<{
   };
 }
 
-export async function listFavoriteWorlds(input: WorldFavoritesInput): Promise<{
-  worlds: WorldSummary[];
-  page?: CachedWorldList<FavoritedWorldRecord>['page'];
-  stale: boolean;
-}> {
-  const page = readPageOptions(input, {
-    pageSize: DEFAULT_PAGE_SIZE,
-    maxPages: DEFAULT_MAX_PAGES,
-  });
-  const cacheKeyParams: Record<string, string | number | boolean | null | undefined> = {
-    search: nonEmptyString(input.query),
-    n: page.pageSize,
-    maxPages: page.maxPages,
-    maxItems: page.maxItems,
-    offset: page.offset,
-    featured: input.featured,
-    sort: nonEmptyString(input.sort),
-    order: nonEmptyString(input.order),
-    tag: nonEmptyString(input.tag),
-    notag: nonEmptyString(input.notag),
-    releaseStatus: nonEmptyString(input.releaseStatus),
-    maxUnityVersion: nonEmptyString(input.maxUnityVersion),
-    minUnityVersion: nonEmptyString(input.minUnityVersion),
-    platform: nonEmptyString(input.platform),
-    userId: nonEmptyString(input.userId),
-  };
-  const params: WorldSearchParams = {
-    search: nonEmptyString(input.query),
-    n: page.pageSize,
-    offset: page.offset,
-    featured: input.featured,
-    sort: nonEmptyString(input.sort),
-    order: nonEmptyString(input.order),
-    tag: nonEmptyString(input.tag),
-    notag: nonEmptyString(input.notag),
-    releaseStatus: nonEmptyString(input.releaseStatus),
-    maxUnityVersion: nonEmptyString(input.maxUnityVersion),
-    minUnityVersion: nonEmptyString(input.minUnityVersion),
-    platform: nonEmptyString(input.platform),
-    userId: nonEmptyString(input.userId),
-  };
+export function searchWorlds(input: WorldSearchInput) {
+  return listWorlds({ operation: 'searchWorlds', input });
+}
 
-  const { value, stale } = await fetchWorldFavoritesCached(cacheKeyParams, params, page);
-  const summaries = value.worlds
-    .map(buildWorldSummary)
-    .filter((entry): entry is WorldSummary => Boolean(entry));
-
-  return {
-    worlds: summaries.map((summary) => applyWorldSummaryOptions(summary, input)),
-    page: value.page,
-    stale,
-  };
+export function listFavoriteWorlds(input: WorldFavoritesInput) {
+  return listWorlds({ operation: 'getFavoritedWorlds', input });
 }
 
 export async function resolveWorldId(args: {

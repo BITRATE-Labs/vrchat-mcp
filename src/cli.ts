@@ -1,3 +1,5 @@
+import { isAllowedHttpPath } from './transports/httpPath.js';
+
 export type ServerTransportKind = 'stdio' | 'http';
 
 export interface ServerCliOptions {
@@ -25,6 +27,13 @@ function readOptionValue(args: string[], index: number, name: string): string {
   const value = args[index + 1];
   if (!value || value.startsWith('--')) throw new Error(`${name} requires a value.`);
   return value;
+}
+
+function parseHttpPath(path: string): string {
+  if (!isAllowedHttpPath(path)) {
+    throw new Error('--path must be a non-reserved URL path using safe characters.');
+  }
+  return path;
 }
 
 export function parseServerCliOptions(
@@ -58,15 +67,7 @@ export function parseServerCliOptions(
       continue;
     }
     if (arg === '--path') {
-      path = readOptionValue(args, index, '--path');
-      if (
-        path.length < 2 ||
-        path.length > 128 ||
-        !/^\/[A-Za-z0-9._~/-]*$/.test(path) ||
-        /^\/healthz\/?$/i.test(path)
-      ) {
-        throw new Error('--path must be a non-reserved URL path using safe characters.');
-      }
+      path = parseHttpPath(readOptionValue(args, index, '--path'));
       index += 1;
       continue;
     }

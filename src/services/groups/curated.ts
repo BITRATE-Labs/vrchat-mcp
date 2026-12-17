@@ -14,32 +14,34 @@ import {
   type GroupSearchInput,
   type GroupSummary,
 } from '../../models/groups.js';
-import {
-  getMonthKeys,
-  monthKeyToDateTime,
-  parseEventTime,
-  parseIsoDate,
-  toMonthDateTime,
-} from '../events/utils.js';
-import type { CalendarEventRecord } from '../events/utils.js';
-
-interface PageInfo {
-  pages: number;
-  items: number;
-  pageSize: number;
-  offsetStart: number;
-  truncated: boolean;
-}
+import { parseIsoDate, toMonthDateTime, type CalendarEventRecord } from '../events/utils.js';
+import { collectCalendarWindow, type PageInfo } from '../events/calendarWindow.js';
 
 const DEFAULT_GROUP_PAGE_SIZE = 50;
 const DEFAULT_GROUP_MAX_PAGES = 10;
-const DEFAULT_GROUP_POSTS_PAGE_SIZE = 50;
-const DEFAULT_GROUP_POSTS_MAX_PAGES = 10;
-const DEFAULT_GROUP_EVENT_PAGE_SIZE = 50;
-const DEFAULT_GROUP_EVENT_MAX_PAGES = 10;
 type GroupRecord = ReadOperationData<'getGroup'>;
 type GroupCalendarEvent = ReadOperationData<'getGroupCalendarEvent'>;
 type GroupNextCalendarEvent = ReadOperationData<'getGroupNextCalendarEvent'>;
+
+function groupPage(input: Pick<GroupSearchInput, 'pageSize' | 'maxPages' | 'maxItems'>) {
+  const pageSize =
+    typeof input.pageSize === 'number' ? Math.floor(input.pageSize) : DEFAULT_GROUP_PAGE_SIZE;
+  const maxPages =
+    typeof input.maxPages === 'number' ? Math.floor(input.maxPages) : DEFAULT_GROUP_MAX_PAGES;
+  const maxItems =
+    typeof input.maxItems === 'number' ? Math.floor(input.maxItems) : pageSize * maxPages;
+  return { pageSize, maxPages, maxItems };
+}
+
+function cachedGroupRead<T extends object>(groupId: string, key: string, load: () => Promise<T>) {
+  return cacheManager.getOrSetStale(
+    key,
+    cacheConfig.groupsTtlMs,
+    cacheConfig.groupsStaleTtlMs,
+    ['groups', `groups:${groupId}`],
+    load
+  );
+}
 
 export async function searchGroups(input: GroupSearchInput): Promise<{
   groups: GroupSummary[];
@@ -51,12 +53,7 @@ export async function searchGroups(input: GroupSearchInput): Promise<{
   maxItems: number;
 }> {
   const query = input.query.trim();
-  const pageSize =
-    typeof input.pageSize === 'number' ? Math.floor(input.pageSize) : DEFAULT_GROUP_PAGE_SIZE;
-  const maxPages =
-    typeof input.maxPages === 'number' ? Math.floor(input.maxPages) : DEFAULT_GROUP_MAX_PAGES;
-  const maxItems =
-    typeof input.maxItems === 'number' ? Math.floor(input.maxItems) : pageSize * maxPages;
+  const { pageSize, maxPages, maxItems } = groupPage(input);
 
   const cacheKey = buildCacheKey('groups:search', { query, pageSize, maxPages, maxItems });
   const tags = ['groups', `groups:search:${query.toLowerCase()}`];
@@ -77,7 +74,7 @@ export async function searchGroups(input: GroupSearchInput): Promise<{
             maxPages,
             maxItems,
           },
-        },
+        }
       );
       const groups = result.data
         .map(toGroupSummary)
@@ -87,7 +84,7 @@ export async function searchGroups(input: GroupSearchInput): Promise<{
         page: result.page as PageInfo | undefined,
         truncated: result.page?.truncated ?? false,
       };
-    },
+    }
   );
 
   return {
@@ -102,7 +99,7 @@ export async function searchGroups(input: GroupSearchInput): Promise<{
 }
 
 export async function resolveGroupId(
-  input: { groupId?: string; shortCode?: string } | undefined,
+  input: { groupId?: string; shortCode?: string } | undefined
 ): Promise<GroupResolution> {
   if (input?.groupId) {
     return { ok: true, groupId: input.groupId, resolvedBy: 'id' };
@@ -118,7 +115,7 @@ export async function resolveGroupId(
   }
   const results = await searchGroups({ query: shortCode, pageSize: 25, maxPages: 2, maxItems: 50 });
   const match = results.groups.find(
-    (group) => group.shortCode?.toLowerCase() === shortCode.toLowerCase(),
+    (group) => group.shortCode?.toLowerCase() === shortCode.toLowerCase()
   );
   if (!match) {
     return {
@@ -132,27 +129,20 @@ export async function resolveGroupId(
 }
 
 export async function getGroupProfile(
-  groupId: string,
+  groupId: string
 ): Promise<{ group: GroupRecord | null; stale: boolean }> {
   const cacheKey = buildCacheKey('groups:profile', { groupId });
-  const tags = ['groups', `groups:${groupId}`];
-  const { value, stale } = await cacheManager.getOrSetStale(
-    cacheKey,
-    cacheConfig.groupsTtlMs,
-    cacheConfig.groupsStaleTtlMs,
-    tags,
-    async () => {
-      const result = await callReadOperationParsed('getGroup', { groupId });
-      const group = result.data ?? null;
-      return { group };
-    },
-  );
+  const { value, stale } = await cachedGroupRead(groupId, cacheKey, async () => {
+    const result = await callReadOperationParsed('getGroup', { groupId });
+    const group = result.data ?? null;
+    return { group };
+  });
   return { group: value.group, stale };
 }
 
 export async function listGroupPosts(
   groupId: string,
-  input: GroupPostsRecentInput,
+  input: GroupPostsRecentInput
 ): Promise<{
   posts: GroupPostSummary[];
   page?: PageInfo;
@@ -161,12 +151,7 @@ export async function listGroupPosts(
   pageSize: number;
   maxPages: number;
 }> {
-  const pageSize =
-    typeof input.pageSize === 'number' ? Math.floor(input.pageSize) : DEFAULT_GROUP_POSTS_PAGE_SIZE;
-  const maxPages =
-    typeof input.maxPages === 'number' ? Math.floor(input.maxPages) : DEFAULT_GROUP_POSTS_MAX_PAGES;
-  const maxItems =
-    typeof input.maxItems === 'number' ? Math.floor(input.maxItems) : pageSize * maxPages;
+  const { pageSize, maxPages, maxItems } = groupPage(input);
   const publicOnly = input.publicOnly === true;
 
   const cacheKey = buildCacheKey('groups:posts', {
@@ -176,35 +161,28 @@ export async function listGroupPosts(
     maxItems,
     publicOnly,
   });
-  const tags = ['groups', `groups:${groupId}`];
-  const { value, stale } = await cacheManager.getOrSetStale(
-    cacheKey,
-    cacheConfig.groupsTtlMs,
-    cacheConfig.groupsStaleTtlMs,
-    tags,
-    async () => {
-      const result = await callReadOperationParsed(
-        'getGroupPosts',
-        { groupId, publicOnly },
-        {
-          page: {
-            enabled: true,
-            size: pageSize,
-            maxPages,
-            maxItems,
-          },
+  const { value, stale } = await cachedGroupRead(groupId, cacheKey, async () => {
+    const result = await callReadOperationParsed(
+      'getGroupPosts',
+      { groupId, publicOnly },
+      {
+        page: {
+          enabled: true,
+          size: pageSize,
+          maxPages,
+          maxItems,
         },
-      );
-      const posts = result.data
-        .map(toGroupPostSummary)
-        .filter((post): post is GroupPostSummary => Boolean(post));
-      return {
-        posts,
-        page: result.page as PageInfo | undefined,
-        truncated: result.page?.truncated ?? false,
-      };
-    },
-  );
+      }
+    );
+    const posts = result.data
+      .map(toGroupPostSummary)
+      .filter((post): post is GroupPostSummary => Boolean(post));
+    return {
+      posts,
+      page: result.page as PageInfo | undefined,
+      truncated: result.page?.truncated ?? false,
+    };
+  });
 
   return {
     posts: value.posts,
@@ -218,7 +196,7 @@ export async function listGroupPosts(
 
 export async function listGroupEvents(
   groupId: string,
-  input: GroupEventsListInput,
+  input: GroupEventsListInput
 ): Promise<{
   events: CalendarEventRecord[];
   page?: PageInfo;
@@ -235,12 +213,7 @@ export async function listGroupEvents(
     throw new Error('date must be a valid ISO date/time string.');
   }
   const monthDate = parsedDate ? toMonthDateTime(parsedDate) : undefined;
-  const pageSize =
-    typeof input.pageSize === 'number' ? Math.floor(input.pageSize) : DEFAULT_GROUP_EVENT_PAGE_SIZE;
-  const maxPages =
-    typeof input.maxPages === 'number' ? Math.floor(input.maxPages) : DEFAULT_GROUP_EVENT_MAX_PAGES;
-  const maxItems =
-    typeof input.maxItems === 'number' ? Math.floor(input.maxItems) : pageSize * maxPages;
+  const { pageSize, maxPages, maxItems } = groupPage(input);
 
   const cacheKey = buildCacheKey('groups:events:list', {
     groupId,
@@ -249,33 +222,26 @@ export async function listGroupEvents(
     maxPages,
     maxItems,
   });
-  const tags = ['groups', `groups:${groupId}`];
-  const { value, stale } = await cacheManager.getOrSetStale(
-    cacheKey,
-    cacheConfig.groupsTtlMs,
-    cacheConfig.groupsStaleTtlMs,
-    tags,
-    async () => {
-      const result = await callReadOperationParsed(
-        'getGroupCalendarEvents',
-        { groupId, date: monthDate },
-        {
-          page: {
-            enabled: true,
-            size: pageSize,
-            maxPages,
-            maxItems,
-          },
+  const { value, stale } = await cachedGroupRead(groupId, cacheKey, async () => {
+    const result = await callReadOperationParsed(
+      'getGroupCalendarEvents',
+      { groupId, date: monthDate },
+      {
+        page: {
+          enabled: true,
+          size: pageSize,
+          maxPages,
+          maxItems,
         },
-      );
-      const events = result.data;
-      return {
-        events,
-        page: result.page as PageInfo | undefined,
-        truncated: result.page?.truncated ?? false,
-      };
-    },
-  );
+      }
+    );
+    const events = result.data;
+    return {
+      events,
+      page: result.page as PageInfo | undefined,
+      truncated: result.page?.truncated ?? false,
+    };
+  });
 
   return {
     events: value.events,
@@ -291,56 +257,42 @@ export async function listGroupEvents(
 
 export async function getGroupEvent(
   groupId: string,
-  input: GroupEventGetInput,
+  input: GroupEventGetInput
 ): Promise<{ event: GroupCalendarEvent | null; stale: boolean }> {
   const calendarId = typeof input.calendarId === 'string' ? input.calendarId.trim() : '';
   if (!calendarId) {
     throw new Error('calendarId is required.');
   }
   const cacheKey = buildCacheKey('groups:event', { groupId, calendarId });
-  const tags = ['groups', `groups:${groupId}`];
-  const { value, stale } = await cacheManager.getOrSetStale(
-    cacheKey,
-    cacheConfig.groupsTtlMs,
-    cacheConfig.groupsStaleTtlMs,
-    tags,
-    async () => {
-      const result = await callReadOperationParsed(
-        'getGroupCalendarEvent',
-        { groupId, calendarId },
-        {},
-      );
-      const event = result.data ?? null;
-      return { event };
-    },
-  );
+  const { value, stale } = await cachedGroupRead(groupId, cacheKey, async () => {
+    const result = await callReadOperationParsed(
+      'getGroupCalendarEvent',
+      { groupId, calendarId },
+      {}
+    );
+    const event = result.data ?? null;
+    return { event };
+  });
 
   return { event: value.event ?? null, stale };
 }
 
 export async function getGroupNextEvent(
-  groupId: string,
+  groupId: string
 ): Promise<{ event: GroupNextCalendarEvent | null; stale: boolean }> {
   const cacheKey = buildCacheKey('groups:event:next', { groupId });
-  const tags = ['groups', `groups:${groupId}`];
-  const { value, stale } = await cacheManager.getOrSetStale(
-    cacheKey,
-    cacheConfig.groupsTtlMs,
-    cacheConfig.groupsStaleTtlMs,
-    tags,
-    async () => {
-      const result = await callReadOperationParsed('getGroupNextCalendarEvent', { groupId }, {});
-      const event = result.data ?? null;
-      return { event };
-    },
-  );
+  const { value, stale } = await cachedGroupRead(groupId, cacheKey, async () => {
+    const result = await callReadOperationParsed('getGroupNextCalendarEvent', { groupId }, {});
+    const event = result.data ?? null;
+    return { event };
+  });
 
   return { event: value.event ?? null, stale };
 }
 
 export async function listGroupEventsUpcoming(
   groupId: string,
-  input: GroupEventsUpcomingInput,
+  input: GroupEventsUpcomingInput
 ): Promise<{
   events: CalendarEventRecord[];
   truncated: boolean;
@@ -360,12 +312,7 @@ export async function listGroupEventsUpcoming(
   const fromDate = fromInput ?? new Date();
   const windowHours = typeof input.windowHours === 'number' ? Math.floor(input.windowHours) : 168;
   const toDate = new Date(fromDate.getTime() + windowHours * 60 * 60 * 1000);
-  const pageSize =
-    typeof input.pageSize === 'number' ? Math.floor(input.pageSize) : DEFAULT_GROUP_EVENT_PAGE_SIZE;
-  const maxPages =
-    typeof input.maxPages === 'number' ? Math.floor(input.maxPages) : DEFAULT_GROUP_EVENT_MAX_PAGES;
-  const maxItems =
-    typeof input.maxItems === 'number' ? Math.floor(input.maxItems) : pageSize * maxPages;
+  const { pageSize, maxPages, maxItems } = groupPage(input);
 
   const cacheKey = buildCacheKey('groups:events', {
     groupId,
@@ -375,77 +322,16 @@ export async function listGroupEventsUpcoming(
     maxPages,
     maxItems,
   });
-  const tags = ['groups', `groups:${groupId}`];
-  const { value, stale } = await cacheManager.getOrSetStale(
-    cacheKey,
-    cacheConfig.groupsTtlMs,
-    cacheConfig.groupsStaleTtlMs,
-    tags,
-    async () => {
-      const dateKeys = getMonthKeys(fromDate, toDate);
-      const segments: { date: string; page?: PageInfo }[] = [];
-      const collected: CalendarEventRecord[] = [];
-      const seenIds = new Set<string>();
-      let truncated = false;
-
-      for (const date of dateKeys) {
-        const remaining = maxItems - collected.length;
-        if (remaining <= 0) {
-          truncated = true;
-          break;
+  const { value, stale } = await cachedGroupRead(groupId, cacheKey, () =>
+    collectCalendarWindow({ fromDate, toDate, maxItems }, (date, remaining) =>
+      callReadOperationParsed(
+        'getGroupCalendarEvents',
+        { groupId, date },
+        {
+          page: { enabled: true, size: pageSize, maxPages, maxItems: remaining },
         }
-        const result = await callReadOperationParsed(
-          'getGroupCalendarEvents',
-          { groupId, date: monthKeyToDateTime(date) },
-          {
-            page: {
-              enabled: true,
-              size: pageSize,
-              maxPages,
-              maxItems: remaining,
-            },
-          },
-        );
-        const data = result.data;
-        const filtered = data.filter((event) => {
-          const ts = parseEventTime(event.startsAt);
-          if (ts === null) return false;
-          return ts >= fromDate.getTime() && ts < toDate.getTime();
-        });
-        for (const event of filtered) {
-          const id = event.id;
-          if (typeof id === 'string') {
-            if (seenIds.has(id)) continue;
-            seenIds.add(id);
-          }
-          collected.push(event);
-        }
-        if (result.page) {
-          segments.push({ date, page: result.page as PageInfo });
-        } else {
-          segments.push({ date });
-        }
-        if (result.page?.truncated) {
-          truncated = true;
-        }
-      }
-
-      collected.sort((a, b) => {
-        const aTime = parseEventTime(a?.startsAt);
-        const bTime = parseEventTime(b?.startsAt);
-        if (aTime === null && bTime === null) return 0;
-        if (aTime === null) return 1;
-        if (bTime === null) return -1;
-        return aTime - bTime;
-      });
-
-      const events = collected.slice(0, maxItems);
-      if (events.length < collected.length) {
-        truncated = true;
-      }
-
-      return { events, truncated, segments };
-    },
+      )
+    )
   );
 
   return {
@@ -464,23 +350,16 @@ export async function listGroupEventsUpcoming(
 
 export async function getGroupInstancesOverview(
   groupId: string,
-  maxInstances: number,
+  maxInstances: number
 ): Promise<{ instances: GroupInstanceSummary[]; stale: boolean; totalMembers: number }> {
   const cacheKey = buildCacheKey('groups:instances', { groupId });
-  const tags = ['groups', `groups:${groupId}`];
-  const { value, stale } = await cacheManager.getOrSetStale(
-    cacheKey,
-    cacheConfig.groupsTtlMs,
-    cacheConfig.groupsStaleTtlMs,
-    tags,
-    async () => {
-      const result = await callReadOperationParsed('getGroupInstances', { groupId });
-      const instances = result.data
-        .map(toGroupInstanceSummary)
-        .filter((instance): instance is GroupInstanceSummary => Boolean(instance));
-      return { instances };
-    },
-  );
+  const { value, stale } = await cachedGroupRead(groupId, cacheKey, async () => {
+    const result = await callReadOperationParsed('getGroupInstances', { groupId });
+    const instances = result.data
+      .map(toGroupInstanceSummary)
+      .filter((instance): instance is GroupInstanceSummary => Boolean(instance));
+    return { instances };
+  });
 
   const instances = value.instances.slice(0, Math.max(1, maxInstances));
   const totalMembers = instances.reduce((sum, entry) => sum + entry.memberCount, 0);

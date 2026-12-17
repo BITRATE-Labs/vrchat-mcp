@@ -178,6 +178,17 @@ async function callReadOperationSingle(
   return buildReadResponse({ data, options, url: result.url });
 }
 
+function pagingLimits(
+  page: ReadToolOptions['page'],
+  params: Record<string, unknown>,
+  pageSize: number
+) {
+  const maxPages = page?.maxPages ?? 10;
+  const maxItems = page?.maxItems ?? pageSize * maxPages;
+  const startOffset = page?.offset ?? (typeof params.offset === 'number' ? params.offset : 0);
+  return { maxPages, maxItems, startOffset };
+}
+
 async function callReadOperationPaginated(
   operationId: string,
   params: Record<string, unknown>,
@@ -185,9 +196,7 @@ async function callReadOperationPaginated(
 ): Promise<ReadOperationResult> {
   const page = options?.page;
   const pageSize = await resolvePageSize(operationId, params, page?.size);
-  const maxPages = page?.maxPages ?? 10;
-  const maxItems = page?.maxItems ?? pageSize * maxPages;
-  const startOffset = page?.offset ?? (typeof params.offset === 'number' ? params.offset : 0);
+  const { maxPages, maxItems, startOffset } = pagingLimits(page, params, pageSize);
 
   const collected: JsonValue[] = [];
   let offset = startOffset;

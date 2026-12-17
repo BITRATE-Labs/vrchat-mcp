@@ -59,6 +59,28 @@ function resolveOwnerId(input: InstanceCreateInput): OwnerIdResolution {
   return { ok: true, ownerId: input.ownerId ?? null };
 }
 
+function applyInstanceAccessSettings(
+  request: InstanceCreateRequest,
+  input: InstanceCreateInput
+): void {
+  if (input.inviteOnly !== undefined) request.inviteOnly = input.inviteOnly;
+  if (input.canRequestInvite !== undefined) request.canRequestInvite = input.canRequestInvite;
+  if (input.queueEnabled !== undefined) request.queueEnabled = input.queueEnabled;
+  if (input.ageGate !== undefined) request.ageGate = input.ageGate;
+}
+
+function applyPersistenceSettings(
+  request: InstanceCreateRequest,
+  input: InstanceCreateInput
+): void {
+  if (input.instancePersistenceEnabled !== undefined) {
+    request.instancePersistenceEnabled = input.instancePersistenceEnabled;
+  }
+  if (input.playerPersistenceEnabled !== undefined) {
+    request.playerPersistenceEnabled = input.playerPersistenceEnabled;
+  }
+}
+
 function applyOptionalFields(request: InstanceCreateRequest, input: InstanceCreateInput): void {
   if (input.displayName) request.displayName = input.displayName;
   if (input.description !== undefined) request.description = input.description;
@@ -68,17 +90,9 @@ function applyOptionalFields(request: InstanceCreateRequest, input: InstanceCrea
   if (input.minimumAvatarPerformance) {
     request.minimumAvatarPerformance = input.minimumAvatarPerformance;
   }
-  if (input.inviteOnly !== undefined) request.inviteOnly = input.inviteOnly;
-  if (input.canRequestInvite !== undefined) request.canRequestInvite = input.canRequestInvite;
-  if (input.queueEnabled !== undefined) request.queueEnabled = input.queueEnabled;
-  if (input.ageGate !== undefined) request.ageGate = input.ageGate;
+  applyInstanceAccessSettings(request, input);
   if (input.calendarEntryId !== undefined) request.calendarEntryId = input.calendarEntryId;
-  if (input.instancePersistenceEnabled !== undefined) {
-    request.instancePersistenceEnabled = input.instancePersistenceEnabled;
-  }
-  if (input.playerPersistenceEnabled !== undefined) {
-    request.playerPersistenceEnabled = input.playerPersistenceEnabled;
-  }
+  applyPersistenceSettings(request, input);
   if (input.closedAt) request.closedAt = input.closedAt;
   if (input.hardClose !== undefined) request.hardClose = input.hardClose;
   if (input.contentSettings) request.contentSettings = input.contentSettings;

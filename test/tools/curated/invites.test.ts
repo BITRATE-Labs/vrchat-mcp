@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerCuratedInviteTools } from '../../../src/tools/curated/invites.js';
-import { FakeServer } from '../../helpers/fake-server.js';
+import { FakeServer, registeredTool } from '../../helpers/fake-server.js';
 import {
   inviteUsers,
   inviteUsersToGroup,
@@ -40,9 +40,7 @@ describe('curated invite tools', () => {
   });
 
   it('registers unified bulk invite tool', async () => {
-    const server = new FakeServer();
-    registerCuratedInviteTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_invite');
+    const tool = registeredTool(registerCuratedInviteTools, 'vrchat_invite');
     expect(tool).toBeTruthy();
 
     vi.mocked(inviteUsers).mockResolvedValue({
@@ -53,7 +51,12 @@ describe('curated invite tools', () => {
       sent: 1,
       failed: 0,
       skipped: 0,
-      destination: { kind: 'here', location: 'wrld_1:inst_1', worldId: 'wrld_1', instanceId: 'inst_1' },
+      destination: {
+        kind: 'here',
+        location: 'wrld_1:inst_1',
+        worldId: 'wrld_1',
+        instanceId: 'inst_1',
+      },
       results: [{ target: 'usr_1', userId: 'usr_1', status: 'sent' }],
     });
 
@@ -74,9 +77,7 @@ describe('curated invite tools', () => {
   });
 
   it('invites self using location', async () => {
-    const server = new FakeServer();
-    registerCuratedInviteTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_invite_self');
+    const tool = registeredTool(registerCuratedInviteTools, 'vrchat_invite_self');
     expect(tool).toBeTruthy();
 
     vi.mocked(resolveInviteLocation).mockReturnValue({ worldId: 'wrld_1', instanceId: 'inst_1' });
@@ -89,9 +90,7 @@ describe('curated invite tools', () => {
   });
 
   it('invites user and parses location', async () => {
-    const server = new FakeServer();
-    registerCuratedInviteTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_invite_user');
+    const tool = registeredTool(registerCuratedInviteTools, 'vrchat_invite_user');
     expect(tool).toBeTruthy();
 
     vi.mocked(prepareInviteUser).mockReturnValue({
@@ -112,13 +111,13 @@ describe('curated invite tools', () => {
       messageSlot: 2,
     });
     expect(sendUserInvite).toHaveBeenCalledWith('usr_1', { instanceId: 'inst_9', messageSlot: 2 });
-    expect(result).toMatchObject({ structuredContent: { status: 'sent', notification: { id: 'ntf_2' } } });
+    expect(result).toMatchObject({
+      structuredContent: { status: 'sent', notification: { id: 'ntf_2' } },
+    });
   });
 
   it('returns tool error when invite preparation fails', async () => {
-    const server = new FakeServer();
-    registerCuratedInviteTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_invite_user');
+    const tool = registeredTool(registerCuratedInviteTools, 'vrchat_invite_user');
 
     vi.mocked(prepareInviteUser).mockReturnValue({ ok: false, reason: 'blocked' });
     const result = await tool!.handler({ userId: 'usr_1', location: 'wrld_1:1' });
@@ -131,9 +130,7 @@ describe('curated invite tools', () => {
   });
 
   it('invites user to current instance with userId only', async () => {
-    const server = new FakeServer();
-    registerCuratedInviteTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_invite_user_to_me');
+    const tool = registeredTool(registerCuratedInviteTools, 'vrchat_invite_user_to_me');
     expect(tool).toBeTruthy();
 
     vi.mocked(inviteUserToCurrentInstance).mockResolvedValue({

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../../../src/auth/index.js', () => ({
   authManager: {
@@ -26,40 +26,7 @@ vi.mock('../../../src/infra/logger.js', () => ({
   },
 }));
 
-interface FakeWebSocketCtor {
-  new (url: string, options?: unknown): {
-    url: string;
-    options: unknown;
-    onopen: (() => void) | null;
-    onmessage: ((message: { data: unknown }) => void) | null;
-    onerror: ((err: unknown) => void) | null;
-    onclose: (() => void) | null;
-    close: () => void;
-  };
-  instances: {
-    url: string;
-    options: unknown;
-    onopen: (() => void) | null;
-    onmessage: ((message: { data: unknown }) => void) | null;
-    onerror: ((err: unknown) => void) | null;
-    onclose: (() => void) | null;
-    close: () => void;
-  }[];
-}
-
-const { fakeWebSocketRef } = vi.hoisted(() => ({
-  fakeWebSocketRef: { current: null as FakeWebSocketCtor | null },
-}));
-
-const getFakeWebSocket = () => {
-  const ws = fakeWebSocketRef.current;
-  if (!ws) {
-    throw new Error('FakeWebSocket not initialized');
-  }
-  return ws;
-};
-
-vi.mock('undici', () => {
+const FakeWebSocket = vi.hoisted(() => {
   class WS {
     static instances: WS[] = [];
     url: string;
@@ -76,9 +43,9 @@ vi.mock('undici', () => {
       WS.instances.push(this);
     }
   }
-  fakeWebSocketRef.current = WS;
-  return { WebSocket: WS };
+  return WS;
 });
+vi.mock('undici', () => ({ WebSocket: FakeWebSocket }));
 
 import { authManager } from '../../../src/auth/index.js';
 import { getConfig } from '../../../src/config/index.js';
@@ -91,7 +58,35 @@ const getCookieValueSpy = vi.spyOn(authManager, 'getCookieValue');
 const loggerInfoSpy = vi.spyOn(logger, 'info');
 const loggerWarnSpy = vi.spyOn(logger, 'warn');
 
+function configurePipeline({
+  enabled = true,
+  loggedIn = false,
+  url = 'wss://example.test',
+  reconnectMs = 1000,
+  token,
+}: {
+  enabled?: boolean;
+  loggedIn?: boolean;
+  url?: string;
+  reconnectMs?: number;
+  token?: string;
+}) {
+  vi.mocked(getConfig, { partial: true }).mockReturnValue({
+    pipeline: { enabled, url, reconnectMs, userAgent: 'ua' },
+  });
+  const unsubscribe = vi.fn();
+  if (enabled) {
+    onStatusChangeSpy.mockReturnValue(unsubscribe);
+    getStatusSpy.mockReturnValue({ loggedIn });
+    if (loggedIn) getCookieValueSpy.mockResolvedValue(token);
+  }
+  return unsubscribe;
+}
+
 describe('pipeline manager', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   beforeEach(() => {
     onStatusChangeSpy.mockReset();
     getStatusSpy.mockReset();
@@ -99,18 +94,11 @@ describe('pipeline manager', () => {
     vi.mocked(getConfig).mockReset();
     loggerInfoSpy.mockReset();
     loggerWarnSpy.mockReset();
-    getFakeWebSocket().instances = [];
+    FakeWebSocket.instances = [];
   });
 
   it('does not start when disabled', () => {
-    vi.mocked(getConfig).mockReturnValue({
-      pipeline: {
-        enabled: false,
-        url: 'wss://example.test',
-        reconnectMs: 1000,
-        userAgent: 'ua',
-      },
-    });
+    configurePipeline({ enabled: false });
 
     const manager = new PipelineManager();
     manager.start();
@@ -120,17 +108,7 @@ describe('pipeline manager', () => {
   });
 
   it('subscribes to auth changes and stops cleanly when enabled', () => {
-    const unsubscribe = vi.fn();
-    vi.mocked(getConfig).mockReturnValue({
-      pipeline: {
-        enabled: true,
-        url: 'wss://example.test',
-        reconnectMs: 1000,
-        userAgent: 'ua',
-      },
-    });
-    onStatusChangeSpy.mockReturnValue(unsubscribe);
-    getStatusSpy.mockReturnValue({ loggedIn: false });
+    const unsubscribe = configurePipeline({ loggedIn: false });
 
     const manager = new PipelineManager();
     manager.start();
@@ -141,41 +119,17 @@ describe('pipeline manager', () => {
   });
 
   it('warns when auth token missing', async () => {
-    const unsubscribe = vi.fn();
-    vi.mocked(getConfig).mockReturnValue({
-      pipeline: {
-        enabled: true,
-        url: 'wss://example.test',
-        reconnectMs: 1000,
-        userAgent: 'ua',
-      },
-    });
-    onStatusChangeSpy.mockReturnValue(unsubscribe);
-    getStatusSpy.mockReturnValue({ loggedIn: true });
-    getCookieValueSpy.mockResolvedValue(undefined);
+    configurePipeline({ loggedIn: true, token: undefined });
 
     const manager = new PipelineManager();
     manager.start();
 
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(loggerWarnSpy).toHaveBeenCalledWith(
-      'Pipeline auth token missing; waiting for login.',
-    );
+    expect(loggerWarnSpy).toHaveBeenCalledWith('Pipeline auth token missing; waiting for login.');
   });
 
   it('connects websocket and dispatches messages', async () => {
-    vi.mocked(getConfig).mockReturnValue({
-      pipeline: {
-        enabled: true,
-        url: 'wss://example.test/pipeline',
-        reconnectMs: 1000,
-        userAgent: 'ua',
-      },
-    });
-    const unsubscribe = vi.fn();
-    onStatusChangeSpy.mockReturnValue(unsubscribe);
-    getStatusSpy.mockReturnValue({ loggedIn: true });
-    getCookieValueSpy.mockResolvedValue('token');
+    configurePipeline({ loggedIn: true, token: 'token', url: 'wss://example.test/pipeline' });
 
     const manager = new PipelineManager();
     const listener = vi.fn();
@@ -183,7 +137,7 @@ describe('pipeline manager', () => {
     manager.start();
 
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const socket = getFakeWebSocket().instances[0];
+    const socket = FakeWebSocket.instances[0];
     expect(socket).toBeTruthy();
     expect(socket.url).toContain('authToken=token');
     socket.onopen?.();
@@ -193,34 +147,27 @@ describe('pipeline manager', () => {
       data: JSON.stringify({ type: 'friend-online', content: { userId: 'usr_1' } }),
     });
     expect(listener).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'friend-online', content: { userId: 'usr_1' } }),
+      expect.objectContaining({ type: 'friend-online', content: { userId: 'usr_1' } })
     );
   });
 
   it('reconnects after close when enabled', async () => {
     vi.useFakeTimers();
-    vi.mocked(getConfig).mockReturnValue({
-      pipeline: {
-        enabled: true,
-        url: 'wss://example.test/pipeline',
-        reconnectMs: 10,
-        userAgent: 'ua',
-      },
+    configurePipeline({
+      loggedIn: true,
+      token: 'token',
+      url: 'wss://example.test/pipeline',
+      reconnectMs: 10,
     });
-    const unsubscribe = vi.fn();
-    onStatusChangeSpy.mockReturnValue(unsubscribe);
-    getStatusSpy.mockReturnValue({ loggedIn: true });
-    getCookieValueSpy.mockResolvedValue('token');
 
     const manager = new PipelineManager();
     manager.start();
     await Promise.resolve();
-    expect(getFakeWebSocket().instances).toHaveLength(1);
+    expect(FakeWebSocket.instances).toHaveLength(1);
 
-    getFakeWebSocket().instances[0]?.onclose?.();
+    FakeWebSocket.instances[0]?.onclose?.();
     vi.advanceTimersByTime(11);
     await Promise.resolve();
-    expect(getFakeWebSocket().instances.length).toBeGreaterThan(1);
-    vi.useRealTimers();
+    expect(FakeWebSocket.instances.length).toBeGreaterThan(1);
   });
 });

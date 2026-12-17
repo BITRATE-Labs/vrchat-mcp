@@ -1,3 +1,5 @@
+import { isAllowedHttpPath } from './httpPath.js';
+
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Server as NodeHttpServer } from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -56,12 +58,7 @@ function validateOptions(options: HttpTransportOptions): void {
   if (!Number.isInteger(options.port) || options.port < 0 || options.port > 65535) {
     throw new Error('HTTP port must be an integer from 0 to 65535.');
   }
-  if (
-    options.path.length < 2 ||
-    options.path.length > 128 ||
-    !/^\/[A-Za-z0-9._~/-]*$/.test(options.path) ||
-    /^\/healthz\/?$/i.test(options.path)
-  ) {
+  if (!isAllowedHttpPath(options.path)) {
     throw new Error('HTTP path must be a non-reserved URL path using safe characters.');
   }
   if (options.bearerToken.length < MIN_BEARER_TOKEN_LENGTH) {

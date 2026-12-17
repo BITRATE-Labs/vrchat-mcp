@@ -61,13 +61,7 @@ function dedicatedCategory(name, operations, tags) {
   return category;
 }
 
-export function buildTopics({ tools, system = [], operations, tags, optional, hidden }) {
-  const labels = new Map(tags.map((tag) => [tag.name, tag['x-displayName'] || tag.name]));
-  assert(
-    labels.size === tags.length && new Set(labels.values()).size === tags.length,
-    'Duplicate API category'
-  );
-  const names = new Set(tools.map((tool) => tool.name));
+function groupOperations(operations, names, labels) {
   const replaced = new Map();
   const routers = new Set();
   const generated = [];
@@ -99,6 +93,17 @@ export function buildTopics({ tools, system = [], operations, tags, optional, hi
       description: op.summary.trim(),
     });
   }
+  return { replaced, routers, generated };
+}
+
+export function buildTopics({ tools, system = [], operations, tags, optional, hidden }) {
+  const labels = new Map(tags.map((tag) => [tag.name, tag['x-displayName'] || tag.name]));
+  assert(
+    labels.size === tags.length && new Set(labels.values()).size === tags.length,
+    'Duplicate API category'
+  );
+  const names = new Set(tools.map((tool) => tool.name));
+  const { replaced, routers, generated } = groupOperations(operations, names, labels);
 
   const dedicated = [];
   const technical = [];

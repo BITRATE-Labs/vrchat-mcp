@@ -1,40 +1,17 @@
-import { beforeAll, afterAll, describe, expect, it } from 'vitest';
-import { createMockServer, type MockServer } from '../helpers/mock-server.js';
-import { createMcpHarness, type McpHarness } from '../helpers/mcp-harness.js';
-import { resolveSpecPath } from '../helpers/spec-path.js';
-
-const SPEC_PATH = resolveSpecPath(import.meta.url);
+import { describe, expect, it } from 'vitest';
+import { useMockMcp } from '../helpers/mock-mcp.js';
 
 describe('mcp e2e (mock writes)', () => {
-  let server: MockServer | null = null;
-  let harness: McpHarness | null = null;
+  const mock = useMockMcp({ allowWrites: true, userAgent: 'vrchat-mcp-e2e', timeout: 20000 });
   let instanceLocation: string | null = null;
   let createdEventId: string | null = null;
 
-  beforeAll(async () => {
-    server = await createMockServer();
-    harness = await createMcpHarness({
-      env: {
-        VRCHAT_MCP_API_BASE: server.baseUrl,
-        VRCHAT_MCP_SPEC_URL: SPEC_PATH,
-        VRCHAT_MCP_COOKIE_STORE: 'memory',
-        VRCHAT_MCP_USER_AGENT: 'vrchat-mcp-e2e',
-        VRCHAT_MCP_ALLOW_WRITES: 'true',
-      },
-    });
-  }, 20000);
-
-  afterAll(async () => {
-    if (harness) await harness.close();
-    if (server) await server.close();
-  }, 20000);
-
   async function ensureGroupEvent(): Promise<{ groupId: string; calendarId: string }> {
     if (createdEventId) {
-      return { groupId: server!.data.groups[0].id, calendarId: createdEventId };
+      return { groupId: mock.data.groups[0].id, calendarId: createdEventId };
     }
-    const client = harness!.client;
-    const groupId = server!.data.groups[0]?.id;
+    const client = mock.client;
+    const groupId = mock.data.groups[0]?.id;
     expect(typeof groupId).toBe('string');
 
     const created = await client.callTool({
@@ -60,8 +37,8 @@ describe('mcp e2e (mock writes)', () => {
 
   async function ensureInstanceLocation(): Promise<string> {
     if (instanceLocation) return instanceLocation;
-    const client = harness!.client;
-    const worldId = server!.data.worlds[0]?.id;
+    const client = mock.client;
+    const worldId = mock.data.worlds[0]?.id;
     expect(typeof worldId).toBe('string');
 
     const created = await client.callTool({
@@ -84,7 +61,7 @@ describe('mcp e2e (mock writes)', () => {
   });
 
   it('invites self', async () => {
-    const client = harness!.client;
+    const client = mock.client;
     const location = await ensureInstanceLocation();
     const result = await client.callTool({
       name: 'vrchat_invite_self',
@@ -94,9 +71,9 @@ describe('mcp e2e (mock writes)', () => {
   });
 
   it('invites a user', async () => {
-    const client = harness!.client;
+    const client = mock.client;
     const location = await ensureInstanceLocation();
-    const userId = server!.data.users[1]?.id ?? server!.data.users[0]?.id;
+    const userId = mock.data.users[1]?.id ?? mock.data.users[0]?.id;
     expect(typeof userId).toBe('string');
 
     const result = await client.callTool({
@@ -107,7 +84,7 @@ describe('mcp e2e (mock writes)', () => {
   });
 
   it('updates profile', async () => {
-    const client = harness!.client;
+    const client = mock.client;
     const result = await client.callTool({
       name: 'vrchat_profile_update',
       arguments: { bio: 'Mock bio update', pronouns: 'they/them' },
@@ -119,8 +96,8 @@ describe('mcp e2e (mock writes)', () => {
   });
 
   it('lists upcoming group events', async () => {
-    const client = harness!.client;
-    const groupId = server!.data.groups[0]?.id;
+    const client = mock.client;
+    const groupId = mock.data.groups[0]?.id;
     expect(typeof groupId).toBe('string');
     const result = await client.callTool({
       name: 'vrchat_group_events_upcoming',
@@ -135,7 +112,7 @@ describe('mcp e2e (mock writes)', () => {
   });
 
   it('creates, updates, and deletes a group event', async () => {
-    const client = harness!.client;
+    const client = mock.client;
     const { groupId, calendarId } = await ensureGroupEvent();
 
     const updateResult = await client.callTool({
@@ -153,8 +130,8 @@ describe('mcp e2e (mock writes)', () => {
   });
 
   it('creates, updates, and deletes a group post end to end', async () => {
-    const client = harness!.client;
-    const groupId = server!.data.groups[0]?.id;
+    const client = mock.client;
+    const groupId = mock.data.groups[0]?.id;
     expect(typeof groupId).toBe('string');
 
     const created = await client.callTool({

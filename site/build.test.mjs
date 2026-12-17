@@ -387,6 +387,26 @@ test('read-only examples disable writes on both platforms', () =>
     VRCHAT_MCP_DISABLE_GENERATED_WRITE_TOOLS: 'true',
   }));
 
+function checkExampleBlock(id, block, command, expectedEnv) {
+  if (id === 'codex') {
+    assert(block.includes('[mcp_servers.vrchat.env]'));
+    assert(block.includes('command = ' + JSON.stringify(command[0])));
+    assert.deepEqual(JSON.parse(block.match(/^args = (.+)$/m)[1]), command.slice(1));
+    const env = [...block.matchAll(/^(VRCHAT_MCP_\w+) = "([^"]+)"$/gm)];
+    assert.deepEqual(Object.fromEntries(env.map(([, k, v]) => [k, v])), expectedEnv);
+  } else {
+    const config = JSON.parse(block);
+    if (id === 'opencode') {
+      assert.deepEqual(config.mcp.servers.vrchat.command, command);
+      assert.deepEqual(config.mcp.servers.vrchat.environment, expectedEnv);
+    } else {
+      const server = id === 'claude-code' ? config : config.mcpServers.vrchat;
+      assert.deepEqual([server.command, ...server.args], command);
+      assert.deepEqual(server.env, expectedEnv);
+    }
+  }
+}
+
 async function checkExamples(prefix, expectedEnv) {
   const request = await read(prefix + 'agent.txt');
   const assignments = [...request.matchAll(/\b(VRCHAT_MCP_\w+)=(\w+)/g)];
@@ -420,23 +440,7 @@ async function checkExamples(prefix, expectedEnv) {
     assert.equal(blocks.length, 2, id);
     for (const [i, block] of blocks.entries()) {
       const command = [...(i ? ['cmd', '/d', '/c'] : []), 'npx', '-y', pkg];
-      if (id === 'codex') {
-        assert(block.includes('[mcp_servers.vrchat.env]'));
-        assert(block.includes('command = ' + JSON.stringify(command[0])));
-        assert.deepEqual(JSON.parse(block.match(/^args = (.+)$/m)[1]), command.slice(1));
-        const env = [...block.matchAll(/^(VRCHAT_MCP_\w+) = "([^"]+)"$/gm)];
-        assert.deepEqual(Object.fromEntries(env.map(([, k, v]) => [k, v])), expectedEnv);
-      } else {
-        const config = JSON.parse(block);
-        if (id === 'opencode') {
-          assert.deepEqual(config.mcp.servers.vrchat.command, command);
-          assert.deepEqual(config.mcp.servers.vrchat.environment, expectedEnv);
-        } else {
-          const server = id === 'claude-code' ? config : config.mcpServers.vrchat;
-          assert.deepEqual([server.command, ...server.args], command);
-          assert.deepEqual(server.env, expectedEnv);
-        }
-      }
+      checkExampleBlock(id, block, command, expectedEnv);
     }
   }
 }

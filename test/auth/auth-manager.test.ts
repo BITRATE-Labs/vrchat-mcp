@@ -153,74 +153,39 @@ describe('auth manager', () => {
     expect(res.body).toBe('Invalid host');
   });
 
-  it('rejects login form posts from unexpected origins', async () => {
+  async function postFrom(origin: (port: string) => string, body: string) {
     const authManager = await loadAuthManager();
     const { url } = await authManager.startLoginServer();
-
-    const res = await requestText(url.replace('/?', '/submit?'), {
+    return requestText(url.replace('/?', '/submit?'), {
       method: 'POST',
       headers: {
-        origin: 'http://evil.example',
+        origin: origin(new URL(url).port),
         'content-type': 'application/x-www-form-urlencoded',
       },
-      body: 'username=test&password=test',
+      body,
     });
+  }
 
+  it('rejects login form posts from unexpected origins', async () => {
+    const res = await postFrom(() => 'http://evil.example', 'username=test&password=test');
     expect(res.statusCode).toBe(403);
     expect(res.body).toContain('Invalid origin');
     expect(res.body).not.toContain('evil.example');
   });
 
-  it('rejects login form posts from non-http origins', async () => {
-    const authManager = await loadAuthManager();
-    const { url } = await authManager.startLoginServer();
-    const parsed = new URL(url);
-
-    const res = await requestText(url.replace('/?', '/submit?'), {
-      method: 'POST',
-      headers: {
-        origin: `ftp://localhost:${parsed.port}`,
-        'content-type': 'application/x-www-form-urlencoded',
-      },
-      body: 'username=test&password=test',
+  for (const [title, origin] of [
+    ['rejects login form posts from non-http origins', 'ftp://localhost'],
+    ['rejects login form posts from userinfo-shaped origins', 'http://@localhost'],
+  ] as const) {
+    it(title, async () => {
+      const res = await postFrom((port) => `${origin}:${port}`, 'username=test&password=test');
+      expect(res.statusCode).toBe(403);
+      expect(res.body).toContain('Invalid origin');
     });
-
-    expect(res.statusCode).toBe(403);
-    expect(res.body).toContain('Invalid origin');
-  });
-
-  it('rejects login form posts from userinfo-shaped origins', async () => {
-    const authManager = await loadAuthManager();
-    const { url } = await authManager.startLoginServer();
-    const parsed = new URL(url);
-
-    const res = await requestText(url.replace('/?', '/submit?'), {
-      method: 'POST',
-      headers: {
-        origin: `http://@localhost:${parsed.port}`,
-        'content-type': 'application/x-www-form-urlencoded',
-      },
-      body: 'username=test&password=test',
-    });
-
-    expect(res.statusCode).toBe(403);
-    expect(res.body).toContain('Invalid origin');
-  });
+  }
 
   it('accepts loopback alias origins for local browser login posts', async () => {
-    const authManager = await loadAuthManager();
-    const { url } = await authManager.startLoginServer();
-    const parsed = new URL(url);
-
-    const res = await requestText(url.replace('/?', '/submit?'), {
-      method: 'POST',
-      headers: {
-        origin: `http://localhost:${parsed.port}`,
-        'content-type': 'application/x-www-form-urlencoded',
-      },
-      body: 'username=&password=',
-    });
-
+    const res = await postFrom((port) => `http://localhost:${port}`, 'username=&password=');
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain('Username and password are required');
   });

@@ -1,6 +1,6 @@
+import { mockMemo } from '../../fixtures/vrcx-memo.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { FakeServer } from '../../helpers/fake-server.js';
+import { registeredTool } from '../../helpers/fake-server.js';
 import { registerCuratedWorldTools } from '../../../src/tools/curated/worlds.js';
 import { cacheManager } from '../../../src/services/cache.js';
 import { callReadOperationParsed } from '../../../src/services/api/client.js';
@@ -45,9 +45,7 @@ describe('curated world tools', () => {
       page: { pages: 1, items: 1, pageSize: 50, offsetStart: 0, truncated: false },
     });
 
-    const server = new FakeServer();
-    registerCuratedWorldTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_worlds_search');
+    const tool = registeredTool(registerCuratedWorldTools, 'vrchat_worlds_search');
     const result = await tool!.handler({ query: 'mock' });
 
     expect(callReadOperationParsed).toHaveBeenCalledWith(
@@ -84,9 +82,7 @@ describe('curated world tools', () => {
       page: { pages: 1, items: 1, pageSize: 50, offsetStart: 0, truncated: false },
     });
 
-    const server = new FakeServer();
-    registerCuratedWorldTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_worlds_search');
+    const tool = registeredTool(registerCuratedWorldTools, 'vrchat_worlds_search');
     const result = await tool!.handler({ query: 'mock', includeTags: true });
 
     expect(result).toMatchObject({
@@ -104,9 +100,7 @@ describe('curated world tools', () => {
   });
 
   it('requires a search query', async () => {
-    const server = new FakeServer();
-    registerCuratedWorldTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_worlds_search');
+    const tool = registeredTool(registerCuratedWorldTools, 'vrchat_worlds_search');
     const result = await tool!.handler({ query: '   ' });
 
     expect(result).toMatchObject({ isError: true });
@@ -115,16 +109,22 @@ describe('curated world tools', () => {
   it('projects only AI labels and supplied disclosure text without fetching world details', async () => {
     vi.mocked(callReadOperationParsed).mockResolvedValueOnce({
       data: [
-        { id: 'wrld_ai', name: 'One', tags: ['ai_assets', 'author_tag_ai', 'ai_code'], aiDisclosure: 'Textures' },
+        {
+          id: 'wrld_ai',
+          name: 'One',
+          tags: ['ai_assets', 'author_tag_ai', 'ai_code'],
+          aiDisclosure: 'Textures',
+        },
         { id: 'wrld_unknown', name: 'Two', tags: ['author_tag_ai'] },
       ],
     });
-    const server = new FakeServer();
-    registerCuratedWorldTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_worlds_search');
+    const tool = registeredTool(registerCuratedWorldTools, 'vrchat_worlds_search');
     const response = await tool!.handler({ query: 'disclosure', includeAiUsage: true });
     const { worlds } = response.structuredContent as { worlds: Record<string, unknown>[] };
-    expect(worlds[0]).toMatchObject({ aiLabels: ['ai_assets', 'ai_code'], aiDisclosure: 'Textures' });
+    expect(worlds[0]).toMatchObject({
+      aiLabels: ['ai_assets', 'ai_code'],
+      aiDisclosure: 'Textures',
+    });
     expect(worlds[0]).not.toHaveProperty('tags');
     expect(worlds[1].aiLabels).toBeUndefined();
     expect(worlds[1].aiDisclosure).toBeUndefined();
@@ -144,9 +144,7 @@ describe('curated world tools', () => {
       page: { pages: 1, items: 1, pageSize: 50, offsetStart: 0, truncated: false },
     });
 
-    const server = new FakeServer();
-    registerCuratedWorldTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_worlds_favorites');
+    const tool = registeredTool(registerCuratedWorldTools, 'vrchat_worlds_favorites');
     const result = await tool!.handler({});
 
     expect(callReadOperationParsed).toHaveBeenCalledWith(
@@ -174,9 +172,7 @@ describe('curated world tools', () => {
       data: { id: 'wrld_1', name: 'Mock World', description: 'Hidden' },
     });
 
-    const server = new FakeServer();
-    registerCuratedWorldTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_world_profile');
+    const tool = registeredTool(registerCuratedWorldTools, 'vrchat_world_profile');
     const result = await tool!.handler({ worldId: 'wrld_1', fields: ['id', 'name'] });
 
     expect(callReadOperationParsed).toHaveBeenCalledWith('getWorld', { worldId: 'wrld_1' });
@@ -193,16 +189,9 @@ describe('curated world tools', () => {
     vi.mocked(callReadOperationParsed).mockResolvedValueOnce({
       data: { id: 'wrld_1', name: 'Mock World', description: 'Hidden' },
     });
-    vi.mocked(getVrcxWorldMemo).mockResolvedValue({
-      ok: true,
-      worldId: 'wrld_1',
-      editedAt: '2026-01-01T00:00:00.000Z',
-      memo: 'memo',
-    });
+    vi.mocked(getVrcxWorldMemo).mockResolvedValue(mockMemo({ worldId: 'wrld_1' }, 'memo'));
 
-    const server = new FakeServer();
-    registerCuratedWorldTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_world_profile');
+    const tool = registeredTool(registerCuratedWorldTools, 'vrchat_world_profile');
     const result = await tool!.handler({ worldId: 'wrld_1', fields: ['id', 'name'] });
 
     expect(result).toMatchObject({
@@ -221,9 +210,7 @@ describe('curated world tools', () => {
       ],
     });
 
-    const server = new FakeServer();
-    registerCuratedWorldTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_world_profile');
+    const tool = registeredTool(registerCuratedWorldTools, 'vrchat_world_profile');
     const result = await tool!.handler({ name: 'Same' });
 
     expect(result).toMatchObject({ isError: true });
@@ -243,9 +230,7 @@ describe('curated world tools', () => {
       },
     });
 
-    const server = new FakeServer();
-    registerCuratedWorldTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_world_instances_overview');
+    const tool = registeredTool(registerCuratedWorldTools, 'vrchat_world_instances_overview');
     const result = await tool!.handler({ worldId: 'wrld_1' });
 
     expect(result).toMatchObject({

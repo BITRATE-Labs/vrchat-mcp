@@ -7,7 +7,7 @@ import {
 } from '../../src/services/events/curated.js';
 import { schemas } from '../../src/generated/vrchat-schemas.js';
 import { authManager } from '../../src/auth/index.js';
-import { callOperation } from '../../src/core/client.js';
+import { callOperation, type CallResult } from '../../src/core/client.js';
 const [groupId, expectedOwner, receipt, mode] = process.argv.slice(2);
 const curated = mode === '--curated';
 if (!groupId?.startsWith('grp_') || !expectedOwner?.startsWith('usr_') || !receipt) {
@@ -55,6 +55,18 @@ function selected(value: unknown): unknown {
       .map((k) => [k, data[k]])
   );
 }
+function trackCreatedEvent(operationId: string, result: CallResult) {
+  if (result.status === undefined) return;
+  if (operationId === 'createGroupCalendarEvent' && result.status >= 200 && result.status < 300) {
+    const id = record(result.data).id;
+    if (typeof id === 'string') {
+      parentId = id;
+      ids.add(id);
+      save();
+    }
+  }
+}
+
 async function call(operationId: string, params: RecordData, body?: unknown): Promise<unknown> {
   const write = /^(create|update|delete)/.test(operationId);
   if (write) await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -66,14 +78,7 @@ async function call(operationId: string, params: RecordData, body?: unknown): Pr
       options: { rawResponse: true },
     });
     // Save the returned creation identity before later assertions or parsing.
-    if (operationId === 'createGroupCalendarEvent' && result.status >= 200 && result.status < 300) {
-      const id = record(result.data).id;
-      if (typeof id === 'string') {
-        parentId = id;
-        ids.add(id);
-        save();
-      }
-    }
+    trackCreatedEvent(operationId, result);
     observations.push({
       at: new Date().toISOString(),
       operationId,

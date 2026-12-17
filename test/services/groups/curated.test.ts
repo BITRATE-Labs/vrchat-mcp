@@ -78,7 +78,7 @@ describe('groups curated service', () => {
       { query: 'Group' },
       expect.objectContaining({
         page: expectPage({ size: 50, maxPages: 10, maxItems: 500 }),
-      }),
+      })
     );
     expect(result).toMatchObject({ groups: [{ groupId: 'grp_1', name: 'Group' }] });
   });
@@ -93,7 +93,7 @@ describe('groups curated service', () => {
 
   it('rejects invalid group event dates', async () => {
     await expect(listGroupEvents('grp_1', { date: 'not-a-date' })).rejects.toThrow(
-      'date must be a valid ISO date/time string.',
+      'date must be a valid ISO date/time string.'
     );
   });
 
@@ -114,7 +114,7 @@ describe('groups curated service', () => {
       { groupId: 'grp_1', roleId: 'role_1', sort: 'joinedAt', offset: 5 },
       expect.objectContaining({
         page: expectPage({ size: 10, maxPages: 1, maxItems: 10 }),
-      }),
+      })
     );
     expect(result.view).toBe('page');
     expect(result.members).toHaveLength(1);
@@ -160,7 +160,7 @@ describe('groups curated service', () => {
         2,
         'getGroupMembers',
         { groupId: 'grp_1', roleId: undefined, sort: 'joinedAt:asc', offset: 100 },
-        expect.objectContaining({ page: expectPage({ size: 100, maxPages: 1, maxItems: 100 }) }),
+        expect.objectContaining({ page: expectPage({ size: 100, maxPages: 1, maxItems: 100 }) })
       );
       expect(result).toMatchObject({
         view: 'all',
@@ -195,7 +195,9 @@ describe('groups curated service', () => {
         truncated: false,
         page: { pages: 2, items: 130, truncated: false },
       });
-      expect(await listGroupMembers('grp_1', { view: 'all', sort: 'joinedAt:asc' })).toEqual(result);
+      expect(await listGroupMembers('grp_1', { view: 'all', sort: 'joinedAt:asc' })).toEqual(
+        result
+      );
       expect(callReadOperation).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
@@ -297,7 +299,7 @@ describe('groups curated service', () => {
       { groupId: 'grp_1', publicOnly: true },
       expect.objectContaining({
         page: expectPage({ size: 50, maxPages: 10 }),
-      }),
+      })
     );
     expect(result.posts).toHaveLength(1);
   });
@@ -314,7 +316,7 @@ describe('groups curated service', () => {
       { groupId: 'grp_1', publicOnly: false },
       expect.objectContaining({
         page: expectPage({ size: 5, maxPages: 1 }),
-      }),
+      })
     );
     expect(result.posts).toHaveLength(1);
   });
@@ -331,7 +333,7 @@ describe('groups curated service', () => {
       { groupId: 'grp_1', date: '2025-12-01T00:00:00.000Z' },
       expect.objectContaining({
         page: expectPage({ size: 5, maxPages: 1, maxItems: 5 }),
-      }),
+      })
     );
     expect(result.date).toBe('2025-12-01');
   });
@@ -342,7 +344,7 @@ describe('groups curated service', () => {
     expect(callReadOperation).toHaveBeenCalledWith(
       'getGroupCalendarEvent',
       { groupId: 'grp_1', calendarId: 'evt_1' },
-      {},
+      {}
     );
     expect(result.event).toMatchObject({ id: 'evt_1' });
   });
@@ -353,14 +355,14 @@ describe('groups curated service', () => {
     expect(callReadOperation).toHaveBeenCalledWith(
       'getGroupNextCalendarEvent',
       { groupId: 'grp_1' },
-      {},
+      {}
     );
     expect(result.event).toMatchObject({ id: 'evt_next' });
   });
 
   it('requires calendarId for group event fetch', async () => {
     await expect(getGroupEvent('grp_1', { calendarId: ' ' })).rejects.toThrow(
-      'calendarId is required.',
+      'calendarId is required.'
     );
   });
 
@@ -382,13 +384,13 @@ describe('groups curated service', () => {
     expect(callReadOperation).toHaveBeenCalledWith(
       'getGroupCalendarEvents',
       { groupId: 'grp_1', date: '2025-12-01T00:00:00.000Z' },
-      expect.objectContaining({ page: expectPage({ size: 50 }) }),
+      expect.objectContaining({ page: expectPage({ size: 50 }) })
     );
   });
 
   it('rejects invalid upcoming from date', async () => {
     await expect(listGroupEventsUpcoming('grp_1', { from: 'bad-date' })).rejects.toThrow(
-      'from must be a valid ISO date/time string.',
+      'from must be a valid ISO date/time string.'
     );
   });
 
@@ -417,7 +419,7 @@ describe('groups curated service', () => {
     expect(result.segments).toHaveLength(1);
   });
 
-  it('summarizes group instances', async () => {
+  function mockGroupInstances() {
     vi.mocked(callReadOperation).mockResolvedValueOnce({
       data: [
         {
@@ -434,6 +436,10 @@ describe('groups curated service', () => {
         },
       ],
     });
+  }
+
+  it('summarizes group instances', async () => {
+    mockGroupInstances();
 
     const result = await getGroupInstancesOverview('grp_1', 100);
     expect(result).toMatchObject({
@@ -446,22 +452,7 @@ describe('groups curated service', () => {
   });
 
   it('enforces minimum instance count of 1', async () => {
-    vi.mocked(callReadOperation).mockResolvedValueOnce({
-      data: [
-        {
-          instanceId: 'i1',
-          location: 'wrld_1:1',
-          memberCount: 5,
-          world: { id: 'wrld_1', name: 'Test World' },
-        },
-        {
-          instanceId: 'i2',
-          location: 'wrld_2:1',
-          memberCount: 2,
-          world: { id: 'wrld_2', name: 'Another' },
-        },
-      ],
-    });
+    mockGroupInstances();
 
     const result = await getGroupInstancesOverview('grp_1', 0);
     expect(result.instances).toHaveLength(1);

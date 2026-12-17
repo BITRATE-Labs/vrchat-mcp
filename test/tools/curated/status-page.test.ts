@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerCuratedStatusPageTools } from '../../../src/tools/curated/statusPage.js';
-import { FakeServer } from '../../helpers/fake-server.js';
+import { registeredTool } from '../../helpers/fake-server.js';
 import { getStatusPageOverview } from '../../../src/services/statusPage/index.js';
 
 vi.mock('../../../src/services/statusPage/index.js', () => ({
@@ -47,9 +46,7 @@ describe('curated status page tools', () => {
       notes: [],
     });
 
-    const server = new FakeServer();
-    registerCuratedStatusPageTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_status_page_overview');
+    const tool = registeredTool(registerCuratedStatusPageTools, 'vrchat_status_page_overview');
     expect(tool).toBeTruthy();
 
     const result = await tool!.handler({ recentHours: 72, maxItems: 5 });
@@ -66,9 +63,7 @@ describe('curated status page tools', () => {
   it('returns tool error when overview fetch fails', async () => {
     vi.mocked(getStatusPageOverview).mockRejectedValue(new Error('Boom'));
 
-    const server = new FakeServer();
-    registerCuratedStatusPageTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_status_page_overview');
+    const tool = registeredTool(registerCuratedStatusPageTools, 'vrchat_status_page_overview');
     const result = await tool!.handler({});
 
     expect(result).toMatchObject({

@@ -22,6 +22,13 @@ import {
   prepareInstanceCreate,
 } from '../../../src/services/instances/curated.js';
 
+const calendarLink = {
+  groupId: 'grp_1',
+  calendarId: 'cal_1',
+  worldId: 'wrld_1',
+  instanceId: '123',
+};
+
 describe('instances curated service', () => {
   beforeEach(() => {
     vi.mocked(callOperation).mockReset();
@@ -126,7 +133,7 @@ describe('instances curated service', () => {
 
   it('accepts ownerId as group id and includes group options', () => {
     vi.mocked(checkGroupAllowed).mockReturnValue({ ok: true });
-    const result = prepareInstanceCreate({
+    const request = {
       worldId: 'wrld_2',
       type: 'group',
       region: 'eu',
@@ -149,35 +156,10 @@ describe('instances curated service', () => {
       closedAt: '2025-12-31T23:00:00Z',
       hardClose: true,
       contentSettings: { allowAvatars: true },
-    });
+    } satisfies Parameters<typeof prepareInstanceCreate>[0];
 
-    expect(result).toEqual({
-      ok: true,
-      request: {
-        worldId: 'wrld_2',
-        type: 'group',
-        region: 'eu',
-        ownerId: 'grp_owner',
-        groupAccessType: 'members',
-        roleIds: ['role_a'],
-        displayName: 'Launch Party',
-        description: 'Doors open at 7',
-        categoryId: 'icat_1',
-        vibeIds: ['ivib_1', 'ivib_2'],
-        minimumAvatarPerformance: 'Medium',
-        languages: ['en', 'pt-BR'],
-        inviteOnly: true,
-        canRequestInvite: false,
-        queueEnabled: true,
-        ageGate: true,
-        calendarEntryId: 'cal_1',
-        instancePersistenceEnabled: true,
-        playerPersistenceEnabled: false,
-        closedAt: '2025-12-31T23:00:00Z',
-        hardClose: true,
-        contentSettings: { allowAvatars: true },
-      },
-    });
+    const result = prepareInstanceCreate(structuredClone(request));
+    expect(result).toEqual({ ok: true, request });
   });
 
   it('builds non-group request with ownerId and flags', () => {
@@ -287,9 +269,7 @@ describe('instances curated service', () => {
       });
 
     const result = await linkInstanceToCalendarEvent({
-      groupId: 'grp_1',
-      calendarId: 'cal_1',
-      worldId: 'wrld_1',
+      ...calendarLink,
       instanceId: '123~group(grp_1)',
     });
 
@@ -315,12 +295,7 @@ describe('instances curated service', () => {
         .mockResolvedValueOnce({ data: { ownerId: 'grp_1' } })
         .mockResolvedValueOnce({ data: { ownerId: 'grp_1', type: 'group' } })
         .mockResolvedValueOnce({ data });
-      const result = await linkInstanceToCalendarEvent({
-        groupId: 'grp_1',
-        calendarId: 'cal_1',
-        worldId: 'wrld_1',
-        instanceId: '123',
-      });
+      const result = await linkInstanceToCalendarEvent({ ...calendarLink });
       expect(result).toMatchObject({
         status: 'accepted',
         eventTitle: 'cal_1',
@@ -339,12 +314,7 @@ describe('instances curated service', () => {
     vi.mocked(checkGroupAllowed).mockReturnValue({ ok: false, reason: 'blocked' });
 
     await expect(
-      linkInstanceToCalendarEvent({
-        groupId: 'grp_blocked',
-        calendarId: 'cal_1',
-        worldId: 'wrld_1',
-        instanceId: '123',
-      })
+      linkInstanceToCalendarEvent({ ...calendarLink, groupId: 'grp_blocked' })
     ).rejects.toThrow('blocked');
     expect(callOperation).not.toHaveBeenCalled();
   });
@@ -355,14 +325,9 @@ describe('instances curated service', () => {
       data: { id: 'cal_1', ownerId: 'grp_other' },
     });
 
-    await expect(
-      linkInstanceToCalendarEvent({
-        groupId: 'grp_1',
-        calendarId: 'cal_1',
-        worldId: 'wrld_1',
-        instanceId: '123',
-      })
-    ).rejects.toThrow('not owned by group grp_1');
+    await expect(linkInstanceToCalendarEvent({ ...calendarLink })).rejects.toThrow(
+      'not owned by group grp_1'
+    );
     expect(callOperation).toHaveBeenCalledTimes(1);
   });
 
@@ -374,14 +339,9 @@ describe('instances curated service', () => {
         data: { id: '123', type: 'group', ownerId: 'grp_other', calendarEntryId: null },
       });
 
-    await expect(
-      linkInstanceToCalendarEvent({
-        groupId: 'grp_1',
-        calendarId: 'cal_1',
-        worldId: 'wrld_1',
-        instanceId: '123',
-      })
-    ).rejects.toThrow('not owned by group grp_1');
+    await expect(linkInstanceToCalendarEvent({ ...calendarLink })).rejects.toThrow(
+      'not owned by group grp_1'
+    );
     expect(callOperation).toHaveBeenCalledTimes(2);
   });
 
@@ -398,14 +358,9 @@ describe('instances curated service', () => {
         },
       });
 
-    await expect(
-      linkInstanceToCalendarEvent({
-        groupId: 'grp_1',
-        calendarId: 'cal_1',
-        worldId: 'wrld_1',
-        instanceId: '123',
-      })
-    ).rejects.toThrow('Refusing to replace existing calendar link cal_other');
+    await expect(linkInstanceToCalendarEvent({ ...calendarLink })).rejects.toThrow(
+      'Refusing to replace existing calendar link cal_other'
+    );
     expect(callOperation).toHaveBeenCalledTimes(2);
     expect(invalidateByTagMock).toHaveBeenCalledWith('instances:wrld_1');
     expect(invalidateByTagMock).toHaveBeenCalledWith('groups:grp_1');
@@ -428,12 +383,7 @@ describe('instances curated service', () => {
         },
       });
 
-    const result = await linkInstanceToCalendarEvent({
-      groupId: 'grp_1',
-      calendarId: 'cal_1',
-      worldId: 'wrld_1',
-      instanceId: '123',
-    });
+    const result = await linkInstanceToCalendarEvent({ ...calendarLink });
 
     expect(result).toEqual({
       status: 'already_linked',
@@ -485,19 +435,9 @@ describe('instances curated service', () => {
       throw new Error(`Unexpected operation ${operationId}`);
     });
 
-    const first = linkInstanceToCalendarEvent({
-      groupId: 'grp_1',
-      calendarId: 'cal_1',
-      worldId: 'wrld_1',
-      instanceId: '123',
-    });
+    const first = linkInstanceToCalendarEvent({ ...calendarLink });
     await writeStarted;
-    const second = linkInstanceToCalendarEvent({
-      groupId: 'grp_1',
-      calendarId: 'cal_2',
-      worldId: 'wrld_1',
-      instanceId: '123',
-    });
+    const second = linkInstanceToCalendarEvent({ ...calendarLink, calendarId: 'cal_2' });
 
     expect(
       vi

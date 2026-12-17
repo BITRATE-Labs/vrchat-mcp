@@ -1,31 +1,8 @@
-import { beforeAll, afterAll, describe, expect, it } from 'vitest';
-import { createMockServer, type MockServer } from '../helpers/mock-server.js';
-import { createMcpHarness, type McpHarness } from '../helpers/mcp-harness.js';
-import { resolveSpecPath } from '../helpers/spec-path.js';
-
-const SPEC_PATH = resolveSpecPath(import.meta.url);
+import { describe, expect, it } from 'vitest';
+import { useMockMcp } from '../helpers/mock-mcp.js';
 
 describe('mcp e2e (mock tools)', () => {
-  let server: MockServer | null = null;
-  let harness: McpHarness | null = null;
-
-  beforeAll(async () => {
-    server = await createMockServer();
-    harness = await createMcpHarness({
-      env: {
-        VRCHAT_MCP_API_BASE: server.baseUrl,
-        VRCHAT_MCP_SPEC_URL: SPEC_PATH,
-        VRCHAT_MCP_COOKIE_STORE: 'memory',
-        VRCHAT_MCP_USER_AGENT: 'vrchat-mcp-e2e',
-        VRCHAT_MCP_ALLOW_WRITES: 'false',
-      },
-    });
-  }, 20000);
-
-  afterAll(async () => {
-    if (harness) await harness.close();
-    if (server) await server.close();
-  }, 20000);
+  const mock = useMockMcp({ allowWrites: false, userAgent: 'vrchat-mcp-e2e', timeout: 20000 });
 
   function getStructured(result: unknown): Record<string, unknown> {
     const record = result as {
@@ -46,6 +23,10 @@ describe('mcp e2e (mock tools)', () => {
       return structured as Record<string, unknown>;
     }
     const text = (result as { content?: { text?: string }[] }).content?.[0]?.text;
+    return parseToolText(text);
+  }
+
+  function parseToolText(text: string | undefined): Record<string, unknown> {
     if (text) {
       try {
         const parsed = JSON.parse(text) as unknown;
@@ -79,7 +60,7 @@ describe('mcp e2e (mock tools)', () => {
   }
 
   it('core + auth + cache tools respond', async () => {
-    const client = harness!.client;
+    const client = mock.client;
 
     const config = await client.callTool({ name: 'vrchat_config_get', arguments: {} });
     expectObjectField(config, 'data');
@@ -104,8 +85,8 @@ describe('mcp e2e (mock tools)', () => {
   });
 
   it('user + friend tools respond', async () => {
-    const client = harness!.client;
-    const data = server!.data;
+    const client = mock.client;
+    const data = mock.data;
     const userId = data.users[0].id;
     const friend = data.friends[0];
     const friendId = friend.id;
@@ -145,14 +126,14 @@ describe('mcp e2e (mock tools)', () => {
   });
 
   it('notifications tools respond', async () => {
-    const client = harness!.client;
+    const client = mock.client;
     const recent = await client.callTool({ name: 'vrchat_notifications_recent', arguments: {} });
     expectArrayField(recent, 'notifications');
   });
 
   it('world tools respond', async () => {
-    const client = harness!.client;
-    const data = server!.data;
+    const client = mock.client;
+    const data = mock.data;
     const worldId = data.worlds[0].id;
 
     const profile = await client.callTool({
@@ -178,8 +159,8 @@ describe('mcp e2e (mock tools)', () => {
   });
 
   it('group tools respond', async () => {
-    const client = harness!.client;
-    const data = server!.data;
+    const client = mock.client;
+    const data = mock.data;
     const groupId = data.groups[0]?.id;
     if (!groupId) {
       throw new Error('Missing group fixture');
@@ -239,7 +220,7 @@ describe('mcp e2e (mock tools)', () => {
   });
 
   it('calendar tools respond', async () => {
-    const client = harness!.client;
+    const client = mock.client;
     const events = await client.callTool({
       name: 'vrchat_events_upcoming',
       arguments: {},

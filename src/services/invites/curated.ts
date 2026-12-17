@@ -42,8 +42,7 @@ interface CurrentInviteContext extends InviteCurrentLocation {
 }
 
 export type InviteUserPreparation =
-  | { ok: true; userId: string; request: InviteRequest }
-  | { ok: false; reason: string };
+  { ok: true; userId: string; request: InviteRequest } | { ok: false; reason: string };
 
 type InviteRequest = z.infer<typeof schemas.InviteRequest>;
 
@@ -89,14 +88,14 @@ export function toInviteTarget(args: {
   // check covers the legacy tool, the unified tool, here=true, and anything added later.
   if (args.worldId && args.instanceId?.includes(':')) {
     throw new Error(
-      'instanceId is already a full "wrld_:instance" location, so drop worldId — pairing them builds a doubled world prefix.',
+      'instanceId is already a full "wrld_:instance" location, so drop worldId — pairing them builds a doubled world prefix.'
     );
   }
   if (args.location?.includes(':')) return args.location;
   if (args.worldId && args.instanceId) return `${args.worldId}:${args.instanceId}`;
   if (args.instanceId?.includes(':')) return args.instanceId;
   throw new Error(
-    'User invites need the full worldId:instanceId location; VRChat rejects a bare instance ID. Provide location, or worldId + instanceId.',
+    'User invites need the full worldId:instanceId location; VRChat rejects a bare instance ID. Provide location, or worldId + instanceId.'
   );
 }
 
@@ -137,7 +136,7 @@ export async function sendSelfInvite(location: InviteLocation): Promise<SentNoti
 
 export async function sendUserInvite(
   userId: string,
-  request: InviteRequest,
+  request: InviteRequest
 ): Promise<SentNotification | null> {
   const result = await callWriteOperationParsed('inviteUser', { userId }, request);
   return result.data ?? null;
@@ -151,7 +150,7 @@ async function resolveCurrentInviteContext(): Promise<CurrentInviteContext> {
 
   if (!location?.includes(':')) {
     throw new Error(
-      'Could not determine your current joinable instance from location. Join an instance first or provide instanceId/location explicitly via vrchat_invite_user.',
+      'Could not determine your current joinable instance from location. Join an instance first or provide instanceId/location explicitly via vrchat_invite_user.'
     );
   }
 
@@ -160,7 +159,7 @@ async function resolveCurrentInviteContext(): Promise<CurrentInviteContext> {
   const instanceId = parts.slice(1).join(':');
   if (!worldId || !instanceId) {
     throw new Error(
-      'Current location is malformed; unable to extract worldId/instanceId. Use vrchat_invite_user with explicit instanceId/location.',
+      'Current location is malformed; unable to extract worldId/instanceId. Use vrchat_invite_user with explicit instanceId/location.'
     );
   }
 
@@ -201,7 +200,7 @@ export async function inviteUserToCurrentInstance(input: InviteUserToMeInput): P
   };
 }
 
-async function resolveInviteDestination(input: UnifiedInviteInput): Promise<ResolvedInviteDestination> {
+function inviteDestinationStyle(input: UnifiedInviteInput) {
   const hasHere = input.here === true;
   const hasLocation = typeof input.location === 'string' && input.location.trim().length > 0;
   const hasWorldId = typeof input.worldId === 'string' && input.worldId.trim().length > 0;
@@ -209,17 +208,41 @@ async function resolveInviteDestination(input: UnifiedInviteInput): Promise<Reso
   const styles = [hasHere, hasLocation, hasWorldId || hasInstanceId].filter(Boolean).length;
 
   if (styles !== 1) {
-    throw new Error('Provide exactly one destination: here=true, location="wrld_:instance", or worldId + instanceId.');
+    throw new Error(
+      'Provide exactly one destination: here=true, location="wrld_:instance", or worldId + instanceId.'
+    );
   }
   if (hasWorldId && !hasInstanceId) {
     throw new Error('worldId requires instanceId.');
   }
+  return { hasLocation, hasWorldId, hasInstanceId };
+}
+
+function locationDestination(location: string): ResolvedInviteDestination {
+  if (!location.includes(':')) {
+    throw new Error(
+      'location must be a full VRChat location string like "wrld_:instance". Pass worldId + instanceId if you only have the bare instance ID.'
+    );
+  }
+  const parts = location.split(':');
+  const worldId = parts[0];
+  const instanceId = parts.slice(1).join(':');
+  if (!worldId || !instanceId) {
+    throw new Error('location must include both worldId and instanceId, like "wrld_:instance".');
+  }
+  return { destination: { kind: 'location', location, worldId, instanceId } };
+}
+
+async function resolveInviteDestination(
+  input: UnifiedInviteInput
+): Promise<ResolvedInviteDestination> {
+  const { hasLocation, hasWorldId, hasInstanceId } = inviteDestinationStyle(input);
   if (!hasWorldId && hasInstanceId) {
     // VRChat rejects a bare instance ID on user invites too, not just self-invites — the
     // endpoint wants the full worldId:instanceId string. See docs/spec-drift.md.
     if (!input.instanceId!.includes(':')) {
       throw new Error(
-        'A bare instanceId is not accepted by VRChat. Use here=true, location="wrld_:instance", or worldId + instanceId.',
+        'A bare instanceId is not accepted by VRChat. Use here=true, location="wrld_:instance", or worldId + instanceId.'
       );
     }
     return { destination: { kind: 'instance', instanceId: input.instanceId } };
@@ -234,19 +257,7 @@ async function resolveInviteDestination(input: UnifiedInviteInput): Promise<Reso
       },
     };
   }
-  if (hasLocation) {
-    const location = input.location?.trim() ?? '';
-    if (!location.includes(':')) {
-      throw new Error('location must be a full VRChat location string like "wrld_:instance". Pass worldId + instanceId if you only have the bare instance ID.');
-    }
-    const parts = location.split(':');
-    const worldId = parts[0];
-    const instanceId = parts.slice(1).join(':');
-    if (!worldId || !instanceId) {
-      throw new Error('location must include both worldId and instanceId, like "wrld_:instance".');
-    }
-    return { destination: { kind: 'location', location, worldId, instanceId } };
-  }
+  if (hasLocation) return locationDestination(input.location?.trim() ?? '');
 
   const current = await resolveCurrentInviteContext();
   return {
@@ -262,7 +273,7 @@ async function resolveInviteDestination(input: UnifiedInviteInput): Promise<Reso
 
 function inviteRequestForDestination(
   destination: UnifiedInviteDestination,
-  messagePlan: InviteMessagePlan | undefined,
+  messagePlan: InviteMessagePlan | undefined
 ): InviteRequest {
   if (!destination.instanceId) {
     throw new Error('Unable to resolve invite instanceId.');
@@ -272,19 +283,25 @@ function inviteRequestForDestination(
   return request;
 }
 
-function assertSelfInviteDestination(destination: UnifiedInviteDestination): asserts destination is UnifiedInviteDestination & {
+function assertSelfInviteDestination(
+  destination: UnifiedInviteDestination
+): asserts destination is UnifiedInviteDestination & {
   worldId: string;
   instanceId: string;
 } {
   if (!destination.worldId || !destination.instanceId) {
-    throw new Error('Self-invite requires here=true, location="wrld_:instance", or worldId + instanceId.');
+    throw new Error(
+      'Self-invite requires here=true, location="wrld_:instance", or worldId + instanceId.'
+    );
   }
 }
 
-export async function inviteUsers(input: UnifiedInviteInput): Promise<BulkWriteSummary & {
-  destination: UnifiedInviteDestination;
-  message?: InviteMessagePlan;
-}> {
+export async function inviteUsers(input: UnifiedInviteInput): Promise<
+  BulkWriteSummary & {
+    destination: UnifiedInviteDestination;
+    message?: InviteMessagePlan;
+  }
+> {
   const dryRun = getDryRun(input);
   const continueOnError = getContinueOnError(input);
   const retry = normalizeRetryOptions(input);
@@ -329,7 +346,11 @@ export async function inviteUsers(input: UnifiedInviteInput): Promise<BulkWriteS
     };
   }
 
-  const messagePlan = await resolveInviteMessagePlan(input, dryRun, destinationContext.currentUserId);
+  const messagePlan = await resolveInviteMessagePlan(
+    input,
+    dryRun,
+    destinationContext.currentUserId
+  );
   const request = inviteRequestForDestination(destination, messagePlan);
   const summary = await executeResolvedUserWrites({
     targets: resolution.targets,
@@ -345,9 +366,11 @@ export async function inviteUsers(input: UnifiedInviteInput): Promise<BulkWriteS
   return { ...summary, destination, message: messagePlan };
 }
 
-export async function inviteUsersToGroup(input: GroupInviteInput): Promise<BulkWriteSummary & {
-  groupId: string;
-}> {
+export async function inviteUsersToGroup(input: GroupInviteInput): Promise<
+  BulkWriteSummary & {
+    groupId: string;
+  }
+> {
   const resolved = await resolveGroupId({ groupId: input.groupId, shortCode: input.shortCode });
   if (!resolved.ok) throw new Error(resolved.reason);
   const allowed = checkGroupAllowed(resolved.groupId);

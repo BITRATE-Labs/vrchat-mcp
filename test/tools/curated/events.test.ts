@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { FakeServer } from '../../helpers/fake-server.js';
+import { registeredTool } from '../../helpers/fake-server.js';
 
 vi.mock('../../../src/services/events/curated.js', async () => {
   const actual = await vi.importActual<Record<string, unknown>>(
@@ -36,6 +35,17 @@ import {
 } from '../../../src/services/events/curated.js';
 import { checkGroupAllowed } from '../../../src/services/groups/index.js';
 
+function performanceEvent() {
+  return {
+    groupId: 'grp_1',
+    title: 'Test',
+    description: 'Desc',
+    category: 'performance',
+    startsAt: '2025-12-25T00:00:00Z',
+    endsAt: '2025-12-25T01:00:00Z',
+  } as const;
+}
+
 describe('curated event tools', () => {
   beforeEach(() => {
     vi.mocked(listUpcomingEvents).mockReset();
@@ -62,9 +72,7 @@ describe('curated event tools', () => {
       events: [{ id: 'evt_1' }, { id: 'evt_2' }],
     });
 
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_events_upcoming');
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_events_upcoming');
     const result = await tool!.handler({});
 
     expect(result).toMatchObject({
@@ -89,9 +97,7 @@ describe('curated event tools', () => {
       events: [],
     });
 
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_events_search');
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_events_search');
     const result = await tool!.handler({ searchTerm: 'music', utcOffset: -480 });
 
     expect(result).toMatchObject({
@@ -112,9 +118,7 @@ describe('curated event tools', () => {
       events: [{ id: 'evt_1' }],
     });
 
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_events_discover');
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_events_discover');
     const result = await tool!.handler({ scope: 'upcoming' });
 
     expect(result).toMatchObject({
@@ -125,27 +129,11 @@ describe('curated event tools', () => {
   it('creates events', async () => {
     vi.mocked(createCalendarEvent).mockResolvedValue({ id: 'evt_2' });
 
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_event_create');
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_event_create');
 
-    const result = await tool!.handler({
-      groupId: 'grp_1',
-      title: 'Test',
-      description: 'Desc',
-      category: 'performance',
-      startsAt: '2025-12-25T00:00:00Z',
-      endsAt: '2025-12-25T01:00:00Z',
-    });
+    const result = await tool!.handler(performanceEvent());
 
-    const request = buildCalendarCreateRequest({
-      groupId: 'grp_1',
-      title: 'Test',
-      description: 'Desc',
-      category: 'performance',
-      startsAt: '2025-12-25T00:00:00Z',
-      endsAt: '2025-12-25T01:00:00Z',
-    });
+    const request = buildCalendarCreateRequest(performanceEvent());
     expect(createCalendarEvent).toHaveBeenCalledWith('grp_1', expect.objectContaining(request));
     expect(result).toMatchObject({
       structuredContent: { status: 'created' },
@@ -155,18 +143,8 @@ describe('curated event tools', () => {
   it('blocks create with an image before mutation when the group is not allowlisted', async () => {
     vi.mocked(checkGroupAllowed).mockReturnValue({ ok: false, reason: 'Nope' });
 
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_event_create');
-    const result = await tool!.handler({
-      groupId: 'grp_1',
-      title: 'Test',
-      description: 'Desc',
-      category: 'performance',
-      imageId: 'file_1',
-      startsAt: '2025-12-25T00:00:00Z',
-      endsAt: '2025-12-25T01:00:00Z',
-    });
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_event_create');
+    const result = await tool!.handler({ ...performanceEvent(), imageId: 'file_1' });
 
     expect(result).toMatchObject({ isError: true });
     expect(createCalendarEvent).not.toHaveBeenCalled();
@@ -175,9 +153,7 @@ describe('curated event tools', () => {
   it('updates events', async () => {
     vi.mocked(updateCalendarEvent).mockResolvedValue({ id: 'evt_9' });
 
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_event_update');
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_event_update');
 
     const result = await tool!.handler({
       groupId: 'grp_1',
@@ -204,9 +180,7 @@ describe('curated event tools', () => {
   it('blocks update with an image before mutation when the group is not allowlisted', async () => {
     vi.mocked(checkGroupAllowed).mockReturnValue({ ok: false, reason: 'Nope' });
 
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_event_update');
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_event_update');
     const result = await tool!.handler({
       groupId: 'grp_1',
       calendarId: 'evt_9',
@@ -223,9 +197,7 @@ describe('curated event tools', () => {
       result: { ok: true },
     });
 
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_event_delete');
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_event_delete');
 
     const result = await tool!.handler({
       groupId: 'grp_1',
@@ -242,9 +214,7 @@ describe('curated event tools', () => {
   });
 
   it('requires an explicit delete target kind', async () => {
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_event_delete');
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_event_delete');
 
     const result = await tool!.handler({ groupId: 'grp_1', calendarId: 'evt_1' });
 
@@ -255,9 +225,7 @@ describe('curated event tools', () => {
   it('surfaces guarded delete errors', async () => {
     vi.mocked(deleteCalendarEvent).mockRejectedValue(new Error('Refusing to delete series'));
 
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_event_delete');
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_event_delete');
 
     const result = await tool!.handler({
       groupId: 'grp_1',
@@ -271,9 +239,7 @@ describe('curated event tools', () => {
   it('follows events', async () => {
     vi.mocked(followCalendarEvent).mockResolvedValue({ id: 'evt_1' });
 
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_event_follow');
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_event_follow');
 
     const result = await tool!.handler({
       groupId: 'grp_1',
@@ -302,9 +268,7 @@ describe('event tool recurrence contract', () => {
     { occurrenceKind: 'series' },
     { occurrenceKind: 'occurrence' },
   ])('rejects invalid creates before service write %j', async (change) => {
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_event_create');
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_event_create');
     const result = await tool!.handler({
       groupId: 'grp_1',
       title: 'Test',
@@ -319,9 +283,7 @@ describe('event tool recurrence contract', () => {
   });
   it.each(['occurrence', 'series'])('passes explicit %s scope separately', async (targetKind) => {
     vi.mocked(updateCalendarEvent).mockResolvedValueOnce(null);
-    const server = new FakeServer();
-    registerCuratedEventTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_event_update');
+    const tool = registeredTool(registerCuratedEventTools, 'vrchat_event_update');
     await tool!.handler({ groupId: 'grp_1', calendarId: 'cal_1', title: 'Changed', targetKind });
     expect(updateCalendarEvent).toHaveBeenCalledWith(
       'grp_1',

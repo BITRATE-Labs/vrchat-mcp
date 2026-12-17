@@ -138,9 +138,16 @@ describe('callOperation behavior', () => {
     cacheManager.set('first', 'old image', 60_000, ['groups:grp_1']);
     cacheManager.set('second', 'unrelated', 60_000, ['groups:grp_2']);
     vi.mocked(undiciFetch).mockResolvedValueOnce({
-      ok: true, status: 200, headers: new Headers(), text: () => Promise.resolve('{}'),
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      text: () => Promise.resolve('{}'),
     } as Response);
-    await callOperation({ operationId: 'deleteGroupNameplateImage', params: { groupId: 'grp_1' }, options: { rawResponse: true } });
+    await callOperation({
+      operationId: 'deleteGroupNameplateImage',
+      params: { groupId: 'grp_1' },
+      options: { rawResponse: true },
+    });
     expect(cacheManager.get('first')).toBeUndefined();
     expect(cacheManager.get('second')).toBe('unrelated');
   });
@@ -149,7 +156,13 @@ describe('callOperation behavior', () => {
     process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
     process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
     const callOperation = await loadCallOperation();
-    await expect(callOperation({ operationId: 'createUserModeration', params: { userId: 'usr_test' }, body: { type: 'kick', worldId: 'wrld_test', instanceId: '123' } })).rejects.toThrow('disabled');
+    await expect(
+      callOperation({
+        operationId: 'createUserModeration',
+        params: { userId: 'usr_test' },
+        body: { type: 'kick', worldId: 'wrld_test', instanceId: '123' },
+      })
+    ).rejects.toThrow('disabled');
     expect(undiciFetch).not.toHaveBeenCalled();
   });
 
@@ -344,7 +357,10 @@ describe('callOperation behavior', () => {
       targetIds: ['usr_3', 'usr_4'],
       eventTypes: ['group.member.join', 'group.member.leave'],
     };
-    await callOperation({ operationId: 'getGroupAuditLogs', params: { groupId: 'grp_1', ...filters } });
+    await callOperation({
+      operationId: 'getGroupAuditLogs',
+      params: { groupId: 'grp_1', ...filters },
+    });
     const [url, init] = vi.mocked(undiciFetch).mock.calls[0];
     expect(undiciFetch).toHaveBeenCalledTimes(1);
     if (typeof url !== 'string') throw new Error('Expected a string URL.');
@@ -357,38 +373,37 @@ describe('callOperation behavior', () => {
     );
   });
 
-  it.each(['getRecoveryCodes', 'verifyAuthToken', 'getDeviceAuthInfo', 'approveDeviceAuth', 'resetPassword', 'deleteUser'])(
-    'blocks %s before touching the account even when writes are enabled', async (operationId) => {
-      process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
-      process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
-      const callOperation = await loadCallOperation();
-      await expect(callOperation({ operationId })).rejects.toThrow('disabled');
-      expect(undiciFetch).not.toHaveBeenCalled();
-    },
-  );
-
-  it('throws on unknown operationId', async () => {
+  it.each([
+    'getRecoveryCodes',
+    'verifyAuthToken',
+    'getDeviceAuthInfo',
+    'approveDeviceAuth',
+    'resetPassword',
+    'deleteUser',
+  ])('blocks %s before touching the account even when writes are enabled', async (operationId) => {
+    process.env.VRCHAT_MCP_SPEC_URL = 'bundled';
     process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
     const callOperation = await loadCallOperation();
-    await expect(callOperation({ operationId: 'nope' })).rejects.toThrow(
-      'Unknown operationId: nope'
-    );
+    await expect(callOperation({ operationId })).rejects.toThrow('disabled');
+    expect(undiciFetch).not.toHaveBeenCalled();
   });
 
-  it('throws when required path params are missing', async () => {
+  it.each([
+    ['throws on unknown operationId', 'nope', 'Unknown operationId: nope'],
+    [
+      'throws when required path params are missing',
+      'getUser',
+      'Missing required path param: userId',
+    ],
+    [
+      'throws when required query params are missing',
+      'searchCalendarEvents',
+      'Missing required query param: searchTerm',
+    ],
+  ])('%s', async (_name, operationId, message) => {
     process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
     const callOperation = await loadCallOperation();
-    await expect(callOperation({ operationId: 'getUser' })).rejects.toThrow(
-      'Missing required path param: userId'
-    );
-  });
-
-  it('throws when required query params are missing', async () => {
-    process.env.VRCHAT_MCP_ALLOW_WRITES = 'true';
-    const callOperation = await loadCallOperation();
-    await expect(callOperation({ operationId: 'searchCalendarEvents' })).rejects.toThrow(
-      'Missing required query param: searchTerm'
-    );
+    await expect(callOperation({ operationId })).rejects.toThrow(message);
     expect(undiciFetch).not.toHaveBeenCalled();
   });
 

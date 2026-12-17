@@ -1,10 +1,10 @@
-import { parseLocation } from '../friends/match.js';
-import { withVrcxDb } from './db.js';
+import { withVrcxDb, type VrcxDb } from './db.js';
 import {
   asInt,
   asString,
-  computeJoinTime,
-  fetchLocationInfoMap,
+  instanceSessions,
+  type InstanceSession,
+  type VrcxOptions,
   resolveDbOrError,
   resolveTarget,
   safeIso,
@@ -12,13 +12,43 @@ import {
   type VrcxServiceError,
 } from './shared.js';
 
-export function getUserRelationshipSummary(input: {
-  enabled: boolean;
-  databasePath?: string;
-  worldDbPath?: string;
+function lastKnownName(db: VrcxDb, userId: string | null): string | null {
+  if (!userId) return null;
+  try {
+    const nameRow = db
+      .prepare(
+        'SELECT display_name as displayName FROM gamelog_join_leave WHERE user_id = ? ORDER BY id DESC LIMIT 1'
+      )
+      .get(userId) as { displayName?: unknown } | undefined;
+    return asString(nameRow?.displayName);
+  } catch {
+    return null;
+  }
+}
+
+interface RelationshipQuery extends VrcxOptions {
   userId?: string;
   displayName?: string;
-}): Promise<
+}
+
+function relationshipFilter(db: VrcxDb, input: RelationshipQuery) {
+  const target = resolveTarget(db, { userId: input.userId, displayName: input.displayName });
+  if (target.where.kind === 'none') {
+    return {
+      ok: false,
+      status: 'invalid_input',
+      reason: 'Provide userId or displayName.',
+    } as const satisfies VrcxServiceError;
+  }
+
+  const queryWhere =
+    target.where.kind === 'userId'
+      ? { sql: 'user_id = ?', value: target.where.value! }
+      : { sql: 'display_name = ?', value: target.where.value! };
+  return { ok: true, target, queryWhere } as const;
+}
+
+export function getUserRelationshipSummary(input: RelationshipQuery): Promise<
   | {
       ok: true;
       query: { userId?: string; displayName?: string };
@@ -38,19 +68,9 @@ export function getUserRelationshipSummary(input: {
 
   return Promise.resolve(
     withVrcxDb(resolved.dbPath, (db) => {
-      const target = resolveTarget(db, { userId: input.userId, displayName: input.displayName });
-      if (target.where.kind === 'none') {
-        return {
-          ok: false,
-          status: 'invalid_input',
-          reason: 'Provide userId or displayName.',
-        } satisfies VrcxServiceError;
-      }
-
-      const queryWhere =
-        target.where.kind === 'userId'
-          ? { sql: 'user_id = ?', value: target.where.value! }
-          : { sql: 'display_name = ?', value: target.where.value! };
+      const lookup = relationshipFilter(db, input);
+      if (!lookup.ok) return lookup;
+      const { target, queryWhere } = lookup;
 
       const statsRow = db
         .prepare(
@@ -64,22 +84,9 @@ export function getUserRelationshipSummary(input: {
            AND location != 'traveling'`
         )
         .get(queryWhere.value) as
-        | { lastSeen?: unknown; timeSpentMs?: unknown; joinCount?: unknown }
-        | undefined;
+        { lastSeen?: unknown; timeSpentMs?: unknown; joinCount?: unknown } | undefined;
 
-      let lastDisplayName: string | null = null;
-      if (target.resolvedUserId) {
-        try {
-          const nameRow = db
-            .prepare(
-              'SELECT display_name as displayName FROM gamelog_join_leave WHERE user_id = ? ORDER BY id DESC LIMIT 1'
-            )
-            .get(target.resolvedUserId) as { displayName?: unknown } | undefined;
-          lastDisplayName = asString(nameRow?.displayName);
-        } catch {
-          // ignore
-        }
-      }
+      const lastDisplayName = lastKnownName(db, target.resolvedUserId);
 
       const lastSeen = safeIso(statsRow?.lastSeen);
       const timeSpentMs = Math.max(0, asInt(statsRow?.timeSpentMs) ?? 0);
@@ -106,14 +113,9 @@ export function getUserRelationshipSummary(input: {
   );
 }
 
-export function listUserRelationshipSessions(input: {
-  enabled: boolean;
-  databasePath?: string;
-  worldDbPath?: string;
-  userId?: string;
-  displayName?: string;
-  limit?: number;
-}): Promise<
+export function listUserRelationshipSessions(
+  input: RelationshipQuery & { limit?: number }
+): Promise<
   | {
       ok: true;
       query: { userId?: string; displayName?: string };
@@ -122,20 +124,7 @@ export function listUserRelationshipSessions(input: {
       total: number;
       limit: number;
       truncated: boolean;
-      sessions: {
-        rowId: number;
-        location: string;
-        joinTime: string | null;
-        leaveTime: string;
-        durationMs: number;
-        worldId?: string;
-        worldName?: string;
-        groupName?: string | null;
-        groupId?: string;
-        accessType?: string;
-        region?: string;
-        displayName?: string;
-      }[];
+      sessions: (InstanceSession & { displayName?: string })[];
     }
   | VrcxServiceError
 > {
@@ -146,19 +135,9 @@ export function listUserRelationshipSessions(input: {
 
   return Promise.resolve(
     withVrcxDb(resolved.dbPath, (db) => {
-      const target = resolveTarget(db, { userId: input.userId, displayName: input.displayName });
-      if (target.where.kind === 'none') {
-        return {
-          ok: false,
-          status: 'invalid_input',
-          reason: 'Provide userId or displayName.',
-        } satisfies VrcxServiceError;
-      }
-
-      const queryWhere =
-        target.where.kind === 'userId'
-          ? { sql: 'user_id = ?', value: target.where.value! }
-          : { sql: 'display_name = ?', value: target.where.value! };
+      const lookup = relationshipFilter(db, input);
+      if (!lookup.ok) return lookup;
+      const { target, queryWhere } = lookup;
 
       const rows = db
         .prepare(
@@ -173,37 +152,7 @@ export function listUserRelationshipSessions(input: {
         )
         .all(queryWhere.value, limit) as Record<string, unknown>[];
 
-      const locations = rows
-        .map((row) => asString(row.location))
-        .filter((v): v is string => Boolean(v));
-      const locationInfo = fetchLocationInfoMap(db, locations);
-
-      const sessions = rows
-        .map((row) => {
-          const location = asString(row.location);
-          if (!location) return null;
-          const leaveTime = safeIso(row.createdAt) ?? asString(row.createdAt);
-          if (!leaveTime) return null;
-          const durationMs = Math.max(0, asInt(row.durationMs) ?? 0);
-          const joinTime = computeJoinTime(leaveTime, durationMs);
-          const parsed = parseLocation(location);
-          const meta = locationInfo.get(location);
-          return {
-            rowId: asInt(row.rowId) ?? 0,
-            location,
-            joinTime,
-            leaveTime,
-            durationMs,
-            worldId: meta?.worldId ?? parsed.worldId,
-            worldName: meta?.worldName,
-            groupName: meta?.groupName ?? null,
-            groupId: parsed.groupId,
-            accessType: parsed.accessType,
-            region: parsed.region,
-            displayName: asString(row.displayName) ?? undefined,
-          };
-        })
-        .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
+      const sessions = instanceSessions(db, rows, 'relationship');
 
       return {
         ok: true,

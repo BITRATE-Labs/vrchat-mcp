@@ -1,14 +1,13 @@
 import { z } from 'zod';
 import { schemas } from '../generated/vrchat-schemas.js';
-import { ApiObjectSchema } from './common.js';
+import {
+  ApiObjectSchema,
+  AssetPagingSchema,
+  AssetQuerySchema,
+  OffsetPageSchema,
+} from './common.js';
 
-export const FavoritePageSchema = z.object({
-  pages: z.number().int().min(0),
-  items: z.number().int().min(0),
-  pageSize: z.number().int().min(1),
-  offsetStart: z.number().int().min(0),
-  truncated: z.boolean(),
-});
+export const FavoritePageSchema = OffsetPageSchema;
 
 export const FavoriteSummarySchema = z.object({
   favoriteRecordId: schemas.FavoriteID,
@@ -35,27 +34,19 @@ export const FavoritedAvatarSummarySchema = z.object({
   updatedAt: z.string().optional(),
 });
 
+const { tag, ...avatarFilters } = AssetQuerySchema.shape;
+
 export const FavoritesReadInputSchema = z.strictObject({
   view: z.enum(['favorites', 'groups', 'group', 'limits', 'avatars']).default('favorites'),
   type: schemas.FavoriteType.optional().describe('Type or collection filter.'),
-  tag: z.string().optional(),
+  tag,
   favoriteGroupType: schemas.FavoriteType.optional(),
   favoriteGroupName: z.string().optional(),
   userId: schemas.UserID.optional(),
   ownerId: schemas.UserID.optional(),
   query: z.string().optional(),
-  featured: z.boolean().optional(),
-  sort: z.string().optional(),
-  order: z.string().optional(),
-  notag: z.string().optional(),
-  releaseStatus: z.string().optional(),
-  maxUnityVersion: z.string().optional(),
-  minUnityVersion: z.string().optional(),
-  platform: z.string().optional(),
-  pageSize: z.number().int().min(1).max(100).optional(),
-  maxPages: z.number().int().min(1).max(50).optional(),
-  maxItems: z.number().int().min(1).optional(),
-  offset: z.number().int().min(0).optional(),
+  ...avatarFilters,
+  ...AssetPagingSchema.shape,
 });
 
 export const FavoritesReadOutputSchema = z.object({

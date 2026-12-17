@@ -1,12 +1,8 @@
 import { z } from 'zod';
 import { schemas } from '../generated/vrchat-schemas.js';
-import { ApiObjectSchema } from './common.js';
+import { ApiObjectSchema, ReadShapeSchema, ProfileMemoSchema } from './common.js';
 
-export const AvatarShapeSchema = z.object({
-  fields: z.array(z.string()).optional(),
-  compact: z.boolean().optional(),
-  maxArrayLength: z.number().int().positive().optional(),
-});
+export const AvatarShapeSchema = ReadShapeSchema;
 
 export const AvatarProfileInputSchema = AvatarShapeSchema.extend({
   avatarId: schemas.AvatarID,
@@ -16,12 +12,7 @@ export const AvatarProfileOutputSchema = z.object({
   avatarId: schemas.AvatarID,
   stale: z.boolean(),
   avatar: ApiObjectSchema,
-  vrcxMemo: z
-    .object({
-      editedAt: z.string().nullable(),
-      memo: z.string().nullable(),
-    })
-    .optional(),
+  vrcxMemo: ProfileMemoSchema.optional(),
 });
 
 export type AvatarProfileInput = z.infer<typeof AvatarProfileInputSchema>;
@@ -40,10 +31,7 @@ export const AvatarUpdateInputSchema = z
   .strictObject({
     // Matches the `user` convention on vrchat_boop / vrchat_friend_request: a human-readable
     // name is first-class, the ID is there for precision and for disambiguation.
-    avatar: z
-      .string()
-      .min(1)
-      .describe('Your avatar ID or exact name.'),
+    avatar: z.string().min(1).describe('Your avatar ID or exact name.'),
     name: z.string().min(1).optional().describe('New name for the avatar.'),
     description: z.string().optional().describe('New description. Pass "" to clear it.'),
     // The spec's ReleaseStatus includes 'all', which is a search-filter sentinel rather than a
@@ -51,9 +39,7 @@ export const AvatarUpdateInputSchema = z
     releaseStatus: z
       .enum(['public', 'private', 'hidden'])
       .optional()
-      .describe(
-        'Confirm before changing visibility.'
-      ),
+      .describe('Confirm before changing visibility.'),
     // Merge semantics, never a blind replace: `updateAvatar` overwrites the whole tags array, so
     // a raw set would silently drop author tags the caller never intended to touch.
     addTags: z
@@ -68,14 +54,8 @@ export const AvatarUpdateInputSchema = z
       .describe('Remove these content tags.'),
     // Strips every `content_*` tag, including ones newer than AVATAR_CONTENT_TAGS, so clearing
     // still works when VRChat adds a tag this build doesn't know about.
-    clearContentTags: z
-      .boolean()
-      .optional()
-      .describe('Remove all content_* tags.'),
-    dryRun: z
-      .boolean()
-      .optional()
-      .describe('Preview without writing.'),
+    clearContentTags: z.boolean().optional().describe('Remove all content_* tags.'),
+    dryRun: z.boolean().optional().describe('Preview without writing.'),
   })
   .superRefine((input, ctx) => {
     const hasEdit =

@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerCuratedInstanceTools } from '../../../src/tools/curated/instances.js';
-import { FakeServer } from '../../helpers/fake-server.js';
+import { registeredTool } from '../../helpers/fake-server.js';
 
 vi.mock('../../../src/services/instances/index.js', () => ({
   prepareInstanceCreate: vi.fn(),
@@ -35,9 +34,7 @@ describe('curated instance tools', () => {
     });
     vi.mocked(createInstance).mockResolvedValue({ status: 'created', instance: { id: 'inst_1' } });
 
-    const server = new FakeServer();
-    registerCuratedInstanceTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_instance_create');
+    const tool = registeredTool(registerCuratedInstanceTools, 'vrchat_instance_create');
     expect(tool).toBeTruthy();
 
     const result = await tool!.handler({
@@ -68,9 +65,7 @@ describe('curated instance tools', () => {
       reason: 'groupId is only valid when type=group.',
     });
 
-    const server = new FakeServer();
-    registerCuratedInstanceTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_instance_create');
+    const tool = registeredTool(registerCuratedInstanceTools, 'vrchat_instance_create');
 
     const result = await tool!.handler({
       worldId: 'wrld_1',
@@ -88,9 +83,7 @@ describe('curated instance tools', () => {
         'canRequestInvite cannot be true when type="group". Use type="private", or omit canRequestInvite or set it to false.',
     });
 
-    const server = new FakeServer();
-    registerCuratedInstanceTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_instance_create');
+    const tool = registeredTool(registerCuratedInstanceTools, 'vrchat_instance_create');
 
     const result = await tool!.handler({
       worldId: 'wrld_1',
@@ -117,9 +110,7 @@ describe('curated instance tools', () => {
     });
     vi.mocked(createInstance).mockResolvedValue({ status: 'created', instance: { id: 'inst_2' } });
 
-    const server = new FakeServer();
-    registerCuratedInstanceTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_instance_create');
+    const tool = registeredTool(registerCuratedInstanceTools, 'vrchat_instance_create');
 
     await tool!.handler({
       worldId: 'wrld_2',
@@ -147,9 +138,7 @@ describe('curated instance tools', () => {
       instanceName: 'VIBE Doors Open',
     });
 
-    const server = new FakeServer();
-    registerCuratedInstanceTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_instance_link_event');
+    const tool = registeredTool(registerCuratedInstanceTools, 'vrchat_instance_link_event');
     expect(tool).toBeTruthy();
 
     const args = {
@@ -174,9 +163,7 @@ describe('curated instance tools', () => {
   });
 
   it('rejects a full location passed as instanceId', async () => {
-    const server = new FakeServer();
-    registerCuratedInstanceTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrchat_instance_link_event');
+    const tool = registeredTool(registerCuratedInstanceTools, 'vrchat_instance_link_event');
 
     const result = await tool!.handler({
       groupId: 'grp_1',

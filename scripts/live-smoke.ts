@@ -1,3 +1,4 @@
+import { parseArgList } from './client-options.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -72,27 +73,6 @@ function errorText(response: ToolResponse): string | undefined {
     .slice(0, 220);
 }
 
-function parseArgList(raw: string | undefined, fallback: string[]): string[] {
-  if (!raw) return fallback;
-  const trimmed = raw.trim();
-  if (!trimmed) return fallback;
-  if (trimmed.startsWith('[')) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) return parsed.map((entry) => String(entry));
-    } catch {
-      // fall through
-    }
-  }
-  if (trimmed.includes(',')) {
-    return trimmed
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter(Boolean);
-  }
-  return trimmed.split(/\s+/).filter(Boolean);
-}
-
 function makeTransport(): StdioClientTransport {
   return new StdioClientTransport({
     command: process.env.VRCHAT_MCP_SERVER_COMMAND ?? 'node',
@@ -110,7 +90,7 @@ function makeTransport(): StdioClientTransport {
 
 async function smoke(
   client: Client,
-  test: SmokeCase,
+  test: SmokeCase
 ): Promise<{ result: SmokeResult; data?: unknown }> {
   try {
     const response = (await client.callTool({
@@ -150,6 +130,236 @@ async function smoke(
   }
 }
 
+type RunSmoke = (test: SmokeCase) => Promise<unknown>;
+
+async function smokeFriends(
+  run: RunSmoke,
+  results: SmokeResult[],
+  targetFriendUserId: string | undefined,
+  targetFriendName: string | undefined
+) {
+  const friendsList = await run({
+    label: 'friends list',
+    tool: 'vrchat_friends_list',
+    args: { includeOffline: false, maxItems: 3, detailLevel: 'summary' },
+    summarize: (value) => ({
+      total: getNumber(value, 'totalFriends'),
+      truncated: getBoolean(value, 'truncated'),
+    }),
+  });
+  const firstFriend = asRecord(getArray(friendsList, 'friends')[0]);
+  await run({
+    label: 'friends overview',
+    tool: 'vrchat_friends_overview',
+    args: { maxLocations: 3 },
+    summarize: (value) => ({
+      online: getNumber(value, 'onlineCount'),
+      returnedLocations: getNumber(value, 'returnedLocations'),
+      truncated: getBoolean(value, 'locationsTruncated'),
+    }),
+  });
+  const friendSearchName = targetFriendName ?? getString(firstFriend, 'displayName');
+  let friendId =
+    targetFriendUserId ?? (targetFriendName ? undefined : getString(firstFriend, 'userId'));
+  if (friendSearchName) {
+    const friendsSearch = await run({
+      label: 'friends search',
+      tool: 'vrchat_friends_search',
+      args: { query: friendSearchName, includeOffline: true, maxResults: 3 },
+      summarize: (value) => ({ matches: count(getArray(value, 'matches')) }),
+    });
+    friendId = friendId ?? getString(asRecord(getArray(friendsSearch, 'matches')[0]), 'userId');
+    if (targetFriendName && !friendId) {
+      results.push({
+        label: 'target friend lookup',
+        status: 'FAIL',
+        error: `No friend found for VRCHAT_MCP_SMOKE_FRIEND_NAME=${targetFriendName}`,
+      });
+    }
+  }
+  if (friendId) {
+    await run({
+      label: 'friend details',
+      tool: 'vrchat_friend_details',
+      args: { userId: friendId, includeOffline: true },
+      summarize: (value) => ({
+        hasProfile: Boolean(getRecord(value, 'profile')),
+        locationType: getString(getRecord(value, 'location'), 'type'),
+      }),
+    });
+  }
+}
+
+async function smokeWorlds(
+  run: RunSmoke,
+  worldSearchQuery: string,
+  targetWorldId: string | undefined
+) {
+  const worldSearch = await run({
+    label: 'worlds search',
+    tool: 'vrchat_worlds_search',
+    args: { query: worldSearchQuery, maxItems: 3, includeTags: false },
+    summarize: (value) => ({
+      worlds: count(getArray(value, 'worlds')),
+      truncated: getBoolean(getRecord(value, 'page'), 'truncated'),
+    }),
+  });
+  const worldId =
+    targetWorldId ?? getString(asRecord(getArray(worldSearch, 'worlds')[0]), 'worldId');
+  if (worldId) {
+    await run({
+      label: 'world profile',
+      tool: 'vrchat_world_profile',
+      args: {
+        worldId,
+        fields: ['id', 'name', 'authorName', 'occupants'],
+        compact: true,
+        maxArrayLength: 5,
+      },
+      summarize: (value) => ({ worldId: Boolean(getString(value, 'worldId')) }),
+    });
+    await run({
+      label: 'world instances',
+      tool: 'vrchat_world_instances_overview',
+      args: { worldId },
+      summarize: (value) => ({ totalInstances: getNumber(value, 'totalInstances') }),
+    });
+    await run({
+      label: 'vrcx world memo',
+      tool: 'vrcx_memos_world_get',
+      args: { worldId },
+      optional: true,
+      summarize: (value) => ({ hasMemo: Boolean(getString(value, 'memo')) }),
+    });
+  }
+  await run({
+    label: 'world favorites',
+    tool: 'vrchat_worlds_favorites',
+    args: { maxItems: 3, includeTags: false },
+    summarize: (value) => ({
+      worlds: count(getArray(value, 'worlds')),
+      truncated: getBoolean(getRecord(value, 'page'), 'truncated'),
+    }),
+  });
+}
+
+async function smokeEvents(run: RunSmoke) {
+  for (const discovery of [
+    {
+      label: 'events discover',
+      tool: 'vrchat_events_discover',
+      args: { scope: 'upcoming', maxItems: 3, pageSize: 50, maxPages: 2 },
+    },
+    {
+      label: 'events upcoming',
+      tool: 'vrchat_events_upcoming',
+      args: { windowHours: 24, maxItems: 3, pageSize: 50, maxPages: 2 },
+    },
+    {
+      label: 'events search',
+      tool: 'vrchat_events_search',
+      args: { searchTerm: 'dance', maxItems: 3, pageSize: 50, maxPages: 2 },
+    },
+  ]) {
+    await run({
+      ...discovery,
+      summarize: (value) => ({
+        events: count(getArray(value, 'events')),
+        truncated: getBoolean(value, 'truncated'),
+      }),
+    });
+  }
+}
+
+async function smokeGroup(groupId: string, run: RunSmoke) {
+  await run({
+    label: 'group profile',
+    tool: 'vrchat_group_profile',
+    args: {
+      groupId,
+      fields: ['id', 'name', 'shortCode', 'memberCount'],
+      compact: true,
+      maxArrayLength: 5,
+    },
+    summarize: (value) => ({ groupId: Boolean(getString(value, 'groupId')) }),
+  });
+  await run({
+    label: 'group members',
+    tool: 'vrchat_group_members',
+    args: { groupId, pageSize: 3, maxPages: 1 },
+    optional: true,
+    summarize: (value) => ({
+      members: count(getArray(value, 'members')),
+      truncated: getBoolean(value, 'truncated'),
+    }),
+  });
+  await run({
+    label: 'group posts',
+    tool: 'vrchat_group_posts_recent',
+    args: { groupId, pageSize: 2, maxPages: 1 },
+    optional: true,
+    summarize: (value) => ({
+      posts: count(getArray(value, 'posts')),
+      truncated: getBoolean(value, 'truncated'),
+    }),
+  });
+  const groupEvents = await run({
+    label: 'group events list',
+    tool: 'vrchat_group_events_list',
+    args: { groupId, maxItems: 2, pageSize: 50, maxPages: 1 },
+    optional: true,
+    summarize: (value) => ({
+      events: count(getArray(value, 'events')),
+      truncated: getBoolean(value, 'truncated'),
+    }),
+  });
+  const calendarId = getString(asRecord(getArray(groupEvents, 'events')[0]), 'id');
+  if (calendarId) {
+    await run({
+      label: 'group event get',
+      tool: 'vrchat_group_event_get',
+      args: {
+        groupId,
+        calendarId,
+        fields: ['id', 'title', 'startsAt'],
+        compact: true,
+        maxArrayLength: 5,
+      },
+      optional: true,
+      summarize: (value) => ({ hasEvent: Boolean(getRecord(value, 'event')) }),
+    });
+  }
+  const groupEventsUpcoming = await run({
+    label: 'group events upcoming',
+    tool: 'vrchat_group_events_upcoming',
+    args: { groupId, windowHours: 168, maxItems: 2, pageSize: 50, maxPages: 1 },
+    optional: true,
+    summarize: (value) => ({
+      events: count(getArray(value, 'events')),
+      truncated: getBoolean(value, 'truncated'),
+    }),
+  });
+  if (getArray(groupEventsUpcoming, 'events').length > 0) {
+    await run({
+      label: 'group event next',
+      tool: 'vrchat_group_event_next',
+      args: { groupId, fields: ['id', 'title', 'startsAt'], compact: true, maxArrayLength: 5 },
+      optional: true,
+      summarize: (value) => ({ hasEvent: Boolean(getRecord(value, 'event')) }),
+    });
+  }
+  await run({
+    label: 'group instances',
+    tool: 'vrchat_group_instances_overview',
+    args: { groupId, maxInstances: 10 },
+    optional: true,
+    summarize: (value) => ({
+      instances: getNumber(value, 'totalInstances'),
+      members: getNumber(value, 'totalMembers'),
+    }),
+  });
+}
+
 async function runSmokeMatrix(client: Client): Promise<SmokeResult[]> {
   const results: SmokeResult[] = [];
   const targetFriendUserId = envString('VRCHAT_MCP_SMOKE_FRIEND_USER_ID');
@@ -178,7 +388,9 @@ async function runSmokeMatrix(client: Client): Promise<SmokeResult[]> {
       includeMeta: false,
       page: { enabled: false, size: 10, maxPages: 1, maxItems: 10, offset: 0 },
     },
-    summarize: (value) => ({ keys: Object.keys(getRecord(value, 'data') ?? asRecord(value) ?? {}).length }),
+    summarize: (value) => ({
+      keys: Object.keys(getRecord(value, 'data') ?? asRecord(value) ?? {}).length,
+    }),
   });
   await run({
     label: 'system time',
@@ -248,219 +460,14 @@ async function runSmokeMatrix(client: Client): Promise<SmokeResult[]> {
     }),
   });
 
-  const friendsList = await run({
-    label: 'friends list',
-    tool: 'vrchat_friends_list',
-    args: { includeOffline: false, maxItems: 3, detailLevel: 'summary' },
-    summarize: (value) => ({
-      total: getNumber(value, 'totalFriends'),
-      truncated: getBoolean(value, 'truncated'),
-    }),
-  });
-  const firstFriend = asRecord(getArray(friendsList, 'friends')[0]);
-  await run({
-    label: 'friends overview',
-    tool: 'vrchat_friends_overview',
-    args: { maxLocations: 3 },
-    summarize: (value) => ({
-      online: getNumber(value, 'onlineCount'),
-      returnedLocations: getNumber(value, 'returnedLocations'),
-      truncated: getBoolean(value, 'locationsTruncated'),
-    }),
-  });
-  const friendSearchName = targetFriendName ?? getString(firstFriend, 'displayName');
-  let friendId = targetFriendUserId ?? (targetFriendName ? undefined : getString(firstFriend, 'userId'));
-  if (friendSearchName) {
-    const friendsSearch = await run({
-      label: 'friends search',
-      tool: 'vrchat_friends_search',
-      args: { query: friendSearchName, includeOffline: true, maxResults: 3 },
-      summarize: (value) => ({ matches: count(getArray(value, 'matches')) }),
-    });
-    friendId = friendId ?? getString(asRecord(getArray(friendsSearch, 'matches')[0]), 'userId');
-    if (targetFriendName && !friendId) {
-      results.push({
-        label: 'target friend lookup',
-        status: 'FAIL',
-        error: `No friend found for VRCHAT_MCP_SMOKE_FRIEND_NAME=${targetFriendName}`,
-      });
-    }
-  }
-  if (friendId) {
-    await run({
-      label: 'friend details',
-      tool: 'vrchat_friend_details',
-      args: { userId: friendId, includeOffline: true },
-      summarize: (value) => ({
-        hasProfile: Boolean(getRecord(value, 'profile')),
-        locationType: getString(getRecord(value, 'location'), 'type'),
-      }),
-    });
-  }
-
-  const worldSearch = await run({
-    label: 'worlds search',
-    tool: 'vrchat_worlds_search',
-    args: { query: worldSearchQuery, maxItems: 3, includeTags: false },
-    summarize: (value) => ({
-      worlds: count(getArray(value, 'worlds')),
-      truncated: getBoolean(getRecord(value, 'page'), 'truncated'),
-    }),
-  });
-  const worldId = targetWorldId ?? getString(asRecord(getArray(worldSearch, 'worlds')[0]), 'worldId');
-  if (worldId) {
-    await run({
-      label: 'world profile',
-      tool: 'vrchat_world_profile',
-      args: {
-        worldId,
-        fields: ['id', 'name', 'authorName', 'occupants'],
-        compact: true,
-        maxArrayLength: 5,
-      },
-      summarize: (value) => ({ worldId: Boolean(getString(value, 'worldId')) }),
-    });
-    await run({
-      label: 'world instances',
-      tool: 'vrchat_world_instances_overview',
-      args: { worldId },
-      summarize: (value) => ({ totalInstances: getNumber(value, 'totalInstances') }),
-    });
-    await run({
-      label: 'vrcx world memo',
-      tool: 'vrcx_memos_world_get',
-      args: { worldId },
-      optional: true,
-      summarize: (value) => ({ hasMemo: Boolean(getString(value, 'memo')) }),
-    });
-  }
-  await run({
-    label: 'world favorites',
-    tool: 'vrchat_worlds_favorites',
-    args: { maxItems: 3, includeTags: false },
-    summarize: (value) => ({
-      worlds: count(getArray(value, 'worlds')),
-      truncated: getBoolean(getRecord(value, 'page'), 'truncated'),
-    }),
-  });
-
-  await run({
-    label: 'events discover',
-    tool: 'vrchat_events_discover',
-    args: { scope: 'upcoming', maxItems: 3, pageSize: 50, maxPages: 2 },
-    summarize: (value) => ({
-      events: count(getArray(value, 'events')),
-      truncated: getBoolean(value, 'truncated'),
-    }),
-  });
-  await run({
-    label: 'events upcoming',
-    tool: 'vrchat_events_upcoming',
-    args: { windowHours: 24, maxItems: 3, pageSize: 50, maxPages: 2 },
-    summarize: (value) => ({
-      events: count(getArray(value, 'events')),
-      truncated: getBoolean(value, 'truncated'),
-    }),
-  });
-  await run({
-    label: 'events search',
-    tool: 'vrchat_events_search',
-    args: { searchTerm: 'dance', maxItems: 3, pageSize: 50, maxPages: 2 },
-    summarize: (value) => ({
-      events: count(getArray(value, 'events')),
-      truncated: getBoolean(value, 'truncated'),
-    }),
-  });
+  await smokeFriends(run, results, targetFriendUserId, targetFriendName);
+  await smokeWorlds(run, worldSearchQuery, targetWorldId);
+  await smokeEvents(run);
 
   const group = asRecord(getArray(userGroups, 'groups')[0]);
   const groupId = targetGroupId ?? getString(group, 'groupId') ?? getString(group, 'id');
   if (groupId) {
-    await run({
-      label: 'group profile',
-      tool: 'vrchat_group_profile',
-      args: {
-        groupId,
-        fields: ['id', 'name', 'shortCode', 'memberCount'],
-        compact: true,
-        maxArrayLength: 5,
-      },
-      summarize: (value) => ({ groupId: Boolean(getString(value, 'groupId')) }),
-    });
-    await run({
-      label: 'group members',
-      tool: 'vrchat_group_members',
-      args: { groupId, pageSize: 3, maxPages: 1 },
-      optional: true,
-      summarize: (value) => ({
-        members: count(getArray(value, 'members')),
-        truncated: getBoolean(value, 'truncated'),
-      }),
-    });
-    await run({
-      label: 'group posts',
-      tool: 'vrchat_group_posts_recent',
-      args: { groupId, pageSize: 2, maxPages: 1 },
-      optional: true,
-      summarize: (value) => ({
-        posts: count(getArray(value, 'posts')),
-        truncated: getBoolean(value, 'truncated'),
-      }),
-    });
-    const groupEvents = await run({
-      label: 'group events list',
-      tool: 'vrchat_group_events_list',
-      args: { groupId, maxItems: 2, pageSize: 50, maxPages: 1 },
-      optional: true,
-      summarize: (value) => ({
-        events: count(getArray(value, 'events')),
-        truncated: getBoolean(value, 'truncated'),
-      }),
-    });
-    const calendarId = getString(asRecord(getArray(groupEvents, 'events')[0]), 'id');
-    if (calendarId) {
-      await run({
-        label: 'group event get',
-        tool: 'vrchat_group_event_get',
-        args: {
-          groupId,
-          calendarId,
-          fields: ['id', 'title', 'startsAt'],
-          compact: true,
-          maxArrayLength: 5,
-        },
-        optional: true,
-        summarize: (value) => ({ hasEvent: Boolean(getRecord(value, 'event')) }),
-      });
-    }
-    const groupEventsUpcoming = await run({
-      label: 'group events upcoming',
-      tool: 'vrchat_group_events_upcoming',
-      args: { groupId, windowHours: 168, maxItems: 2, pageSize: 50, maxPages: 1 },
-      optional: true,
-      summarize: (value) => ({
-        events: count(getArray(value, 'events')),
-        truncated: getBoolean(value, 'truncated'),
-      }),
-    });
-    if (getArray(groupEventsUpcoming, 'events').length > 0) {
-      await run({
-        label: 'group event next',
-        tool: 'vrchat_group_event_next',
-        args: { groupId, fields: ['id', 'title', 'startsAt'], compact: true, maxArrayLength: 5 },
-        optional: true,
-        summarize: (value) => ({ hasEvent: Boolean(getRecord(value, 'event')) }),
-      });
-    }
-    await run({
-      label: 'group instances',
-      tool: 'vrchat_group_instances_overview',
-      args: { groupId, maxInstances: 10 },
-      optional: true,
-      summarize: (value) => ({
-        instances: getNumber(value, 'totalInstances'),
-        members: getNumber(value, 'totalMembers'),
-      }),
-    });
+    await smokeGroup(groupId, run);
   } else {
     results.push({
       label: 'group dependent checks',

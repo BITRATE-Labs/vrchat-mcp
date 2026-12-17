@@ -1,19 +1,8 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { callOperation } from '../../src/core/client.js';
-import { clearSpecCache } from '../../src/core/spec.js';
-import path from 'node:path';
+import { useSuiteSpec } from '../helpers/fixture-spec.js';
 
-const fixtureSpecPath = path.join(process.cwd(), 'test', 'fixtures', 'spec.yaml');
-
-beforeAll(() => {
-  process.env.VRCHAT_MCP_SPEC_URL = fixtureSpecPath;
-  clearSpecCache();
-});
-
-afterAll(() => {
-  delete process.env.VRCHAT_MCP_SPEC_URL;
-  clearSpecCache();
-});
+useSuiteSpec();
 
 describe('callOperation', () => {
   it('builds URL for getConfig (dry run)', async () => {

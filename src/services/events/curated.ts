@@ -18,21 +18,8 @@ import {
   type ReadOperationData,
 } from '../api/client.js';
 import { cacheManager } from '../cache.js';
-import {
-  getMonthKeys,
-  monthKeyToDateTime,
-  parseEventTime,
-  parseIsoDate,
-  type CalendarEventRecord,
-} from './utils.js';
-
-interface PageInfo {
-  pages: number;
-  items: number;
-  pageSize: number;
-  offsetStart: number;
-  truncated: boolean;
-}
+import { parseIsoDate, type CalendarEventRecord } from './utils.js';
+import { collectCalendarWindow, type PageInfo } from './calendarWindow.js';
 
 const DEFAULT_PAGE_SIZE = 50;
 const DEFAULT_MAX_PAGES = 4;
@@ -102,72 +89,20 @@ export async function listUpcomingEvents(input: EventsUpcomingInput) {
   const pageSize = parseNumber(input.pageSize, DEFAULT_PAGE_SIZE);
   const maxPages = parseNumber(input.maxPages, DEFAULT_MAX_PAGES);
   const maxItems = parseNumber(input.maxItems, pageSize * maxPages);
-  const dateKeys = getMonthKeys(fromDate, toDate);
-  const segments: { date: string; page?: PageInfo }[] = [];
-  const collected: CalendarEventRecord[] = [];
-  const seenIds = new Set<string>();
-  let truncated = false;
-
-  for (const date of dateKeys) {
-    const remaining = maxItems - collected.length;
-    if (remaining <= 0) {
-      truncated = true;
-      break;
-    }
-
-    const result = await callReadOperationParsed(
-      'getCalendarEvents',
-      { date: monthKeyToDateTime(date) },
-      {
-        fields: input.fields,
-        compact: input.compact,
-        maxArrayLength: input.maxArrayLength,
-        page: {
-          enabled: true,
-          size: pageSize,
-          maxPages,
-          maxItems: remaining,
-        },
-      }
-    );
-
-    const batch = result.data;
-    const filtered = batch.filter((event) => {
-      const ts = parseEventTime(event.startsAt);
-      if (ts === null) return false;
-      return ts >= fromDate.getTime() && ts < toDate.getTime();
-    });
-    for (const event of filtered) {
-      const id = event.id;
-      if (typeof id === 'string') {
-        if (seenIds.has(id)) continue;
-        seenIds.add(id);
-      }
-      collected.push(event);
-    }
-    if (result.page) {
-      segments.push({ date, page: result.page as PageInfo });
-    } else {
-      segments.push({ date });
-    }
-    if (result.page?.truncated) {
-      truncated = true;
-    }
-  }
-
-  collected.sort((a, b) => {
-    const aTime = parseEventTime(a?.startsAt);
-    const bTime = parseEventTime(b?.startsAt);
-    if (aTime === null && bTime === null) return 0;
-    if (aTime === null) return 1;
-    if (bTime === null) return -1;
-    return aTime - bTime;
-  });
-
-  const events = collected.slice(0, maxItems);
-  if (events.length < collected.length) {
-    truncated = true;
-  }
+  const { events, truncated, segments } = await collectCalendarWindow(
+    { fromDate, toDate, maxItems },
+    (date, remaining) =>
+      callReadOperationParsed(
+        'getCalendarEvents',
+        { date },
+        {
+          fields: input.fields,
+          compact: input.compact,
+          maxArrayLength: input.maxArrayLength,
+          page: { enabled: true, size: pageSize, maxPages, maxItems: remaining },
+        }
+      )
+  );
 
   return {
     from: fromDate,

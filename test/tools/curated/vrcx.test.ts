@@ -1,6 +1,6 @@
+import { mockMemo } from '../../fixtures/vrcx-memo.js';
 import { describe, it, expect, vi } from 'vitest';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { FakeServer } from '../../helpers/fake-server.js';
+import { registeredTool } from '../../helpers/fake-server.js';
 
 vi.mock('../../../src/services/vrcx/index.js', () => ({
   getVrcxStatus: vi.fn(),
@@ -41,9 +41,7 @@ describe('curated vrcx tools', () => {
       warnings: ['VRCX database not found'],
     });
 
-    const server = new FakeServer();
-    registerCuratedVrcxTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrcx_db_status');
+    const tool = registeredTool(registerCuratedVrcxTools, 'vrcx_db_status');
 
     const result = await Promise.resolve(tool!.handler({}));
     expect(result).toMatchObject({
@@ -55,16 +53,11 @@ describe('curated vrcx tools', () => {
   });
 
   it('returns user memo', async () => {
-    vi.mocked(getVrcxUserMemo).mockResolvedValue({
-      ok: true,
-      userId: 'usr_00000000-0000-0000-0000-000000000000',
-      editedAt: '2026-01-01T00:00:00.000Z',
-      memo: 'hello',
-    });
+    vi.mocked(getVrcxUserMemo).mockResolvedValue(
+      mockMemo({ userId: 'usr_00000000-0000-0000-0000-000000000000' }, 'hello')
+    );
 
-    const server = new FakeServer();
-    registerCuratedVrcxTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrcx_memos_user_get');
+    const tool = registeredTool(registerCuratedVrcxTools, 'vrcx_memos_user_get');
 
     const result = await Promise.resolve(
       tool!.handler({ userId: 'usr_00000000-0000-0000-0000-000000000000' })
@@ -77,16 +70,11 @@ describe('curated vrcx tools', () => {
   });
 
   it('returns world memo', async () => {
-    vi.mocked(getVrcxWorldMemo).mockResolvedValue({
-      ok: true,
-      worldId: 'wrld_00000000-0000-0000-0000-000000000000',
-      editedAt: '2026-01-01T00:00:00.000Z',
-      memo: 'world memo',
-    });
+    vi.mocked(getVrcxWorldMemo).mockResolvedValue(
+      mockMemo({ worldId: 'wrld_00000000-0000-0000-0000-000000000000' }, 'world memo')
+    );
 
-    const server = new FakeServer();
-    registerCuratedVrcxTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrcx_memos_world_get');
+    const tool = registeredTool(registerCuratedVrcxTools, 'vrcx_memos_world_get');
 
     const result = await Promise.resolve(
       tool!.handler({ worldId: 'wrld_00000000-0000-0000-0000-000000000000' })
@@ -99,16 +87,11 @@ describe('curated vrcx tools', () => {
   });
 
   it('returns avatar memo', async () => {
-    vi.mocked(getVrcxAvatarMemo).mockResolvedValue({
-      ok: true,
-      avatarId: 'avtr_00000000-0000-0000-0000-000000000000',
-      editedAt: '2026-01-01T00:00:00.000Z',
-      memo: 'avatar memo',
-    });
+    vi.mocked(getVrcxAvatarMemo).mockResolvedValue(
+      mockMemo({ avatarId: 'avtr_00000000-0000-0000-0000-000000000000' }, 'avatar memo')
+    );
 
-    const server = new FakeServer();
-    registerCuratedVrcxTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrcx_memos_avatar_get');
+    const tool = registeredTool(registerCuratedVrcxTools, 'vrcx_memos_avatar_get');
 
     const result = await Promise.resolve(
       tool!.handler({ avatarId: 'avtr_00000000-0000-0000-0000-000000000000' })
@@ -134,9 +117,7 @@ describe('curated vrcx tools', () => {
       hasData: true,
     });
 
-    const server = new FakeServer();
-    registerCuratedVrcxTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrcx_user_relationship_summary');
+    const tool = registeredTool(registerCuratedVrcxTools, 'vrcx_user_relationship_summary');
 
     const result = await Promise.resolve(
       tool!.handler({ userId: 'usr_00000000-0000-0000-0000-000000000000' })
@@ -169,9 +150,7 @@ describe('curated vrcx tools', () => {
       ],
     });
 
-    const server = new FakeServer();
-    registerCuratedVrcxTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrcx_gamelog_world_visits_recent');
+    const tool = registeredTool(registerCuratedVrcxTools, 'vrcx_gamelog_world_visits_recent');
 
     const result = await Promise.resolve(tool!.handler({ limit: 10, daysBack: 7 }));
     expect(result).toMatchObject({ structuredContent: { total: 1 } });
@@ -199,9 +178,7 @@ describe('curated vrcx tools', () => {
       ],
     });
 
-    const server = new FakeServer();
-    registerCuratedVrcxTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrcx_instances_recent');
+    const tool = registeredTool(registerCuratedVrcxTools, 'vrcx_instances_recent');
 
     const result = await Promise.resolve(tool!.handler({ limit: 10, daysBack: 7 }));
     expect(result).toMatchObject({ structuredContent: { total: 1 } });
@@ -231,9 +208,7 @@ describe('curated vrcx tools', () => {
       ],
     });
 
-    const server = new FakeServer();
-    registerCuratedVrcxTools(server as unknown as McpServer);
-    const tool = server.tools.find((entry) => entry.name === 'vrcx_user_relationship_sessions');
+    const tool = registeredTool(registerCuratedVrcxTools, 'vrcx_user_relationship_sessions');
 
     const result = await Promise.resolve(
       tool!.handler({ userId: 'usr_00000000-0000-0000-0000-000000000000', limit: 50 })

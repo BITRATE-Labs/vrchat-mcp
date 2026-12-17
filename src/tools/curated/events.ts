@@ -31,81 +31,57 @@ import {
   writeToolAnnotations,
 } from '../../utils/toolAnnotations.js';
 import { toolName } from '../../utils/toolNames.js';
-import { textContent, toolError } from '../../utils/toolResponses.js';
+import { toolError, toolResult, withToolErrors } from '../../utils/toolResponses.js';
 
 export function registerCuratedEventTools(server: McpServer): void {
   server.registerTool(
     toolName('vrchat.events.discover'),
     {
-      description:
-        'Find public events by category or tag.',
+      description: 'Find public events by category or tag.',
       inputSchema: EventsDiscoverInputSchema,
       outputSchema: EventsDiscoverOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const result = await discoverEvents(args ?? {});
-        const events = shapeReadData(result.events, {
-          fields: args?.fields,
-          compact: args?.compact,
-          maxArrayLength: args?.maxArrayLength,
-        });
-        const payload = {
-          scope: result.scope,
-          pageSize: result.pageSize,
-          maxPages: result.maxPages,
-          maxItems: result.maxItems,
-          totalEvents: result.totalEvents,
-          truncated: result.truncated,
-          nextCursor: result.nextCursor,
-          page: result.page,
-          events: events as unknown[],
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    withToolErrors(async (args) => {
+      const result = await discoverEvents(args ?? {});
+      const events = shapeReadData(result.events, args);
+      return toolResult({
+        scope: result.scope,
+        pageSize: result.pageSize,
+        maxPages: result.maxPages,
+        maxItems: result.maxItems,
+        totalEvents: result.totalEvents,
+        truncated: result.truncated,
+        nextCursor: result.nextCursor,
+        page: result.page,
+        events: events as unknown[],
+      });
+    })
   );
 
   server.registerTool(
     toolName('vrchat.events.upcoming'),
     {
-      description:
-        'List upcoming events (default 7 days).',
+      description: 'List upcoming events (default 7 days).',
       inputSchema: EventsUpcomingInputSchema,
       outputSchema: EventsUpcomingOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const result = await listUpcomingEvents(args ?? {});
-        const payload = {
-          from: result.from.toISOString(),
-          to: result.to.toISOString(),
-          windowHours: result.windowHours,
-          pageSize: result.pageSize,
-          maxPages: result.maxPages,
-          maxItems: result.maxItems,
-          totalEvents: result.totalEvents,
-          truncated: result.truncated,
-          segments: result.segments,
-          events: result.events,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    withToolErrors(async (args) => {
+      const result = await listUpcomingEvents(args ?? {});
+      return toolResult({
+        from: result.from.toISOString(),
+        to: result.to.toISOString(),
+        windowHours: result.windowHours,
+        pageSize: result.pageSize,
+        maxPages: result.maxPages,
+        maxItems: result.maxItems,
+        totalEvents: result.totalEvents,
+        truncated: result.truncated,
+        segments: result.segments,
+        events: result.events,
+      });
+    })
   );
 
   server.registerTool(
@@ -116,28 +92,19 @@ export function registerCuratedEventTools(server: McpServer): void {
       outputSchema: EventsSearchOutputSchema,
       annotations: readOnlyToolAnnotations,
     },
-    async (args) => {
-      try {
-        const result = await searchEvents(args ?? {});
-        const payload = {
-          searchTerm: result.searchTerm,
-          utcOffset: result.utcOffset,
-          pageSize: result.pageSize,
-          maxPages: result.maxPages,
-          totalEvents: result.totalEvents,
-          truncated: result.truncated,
-          page: result.page,
-          events: result.events as unknown[],
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
-      }
-    }
+    withToolErrors(async (args) => {
+      const result = await searchEvents(args ?? {});
+      return toolResult({
+        searchTerm: result.searchTerm,
+        utcOffset: result.utcOffset,
+        pageSize: result.pageSize,
+        maxPages: result.maxPages,
+        totalEvents: result.totalEvents,
+        truncated: result.truncated,
+        page: result.page,
+        events: result.events as unknown[],
+      });
+    })
   );
 
   server.registerTool(
@@ -148,28 +115,19 @@ export function registerCuratedEventTools(server: McpServer): void {
       outputSchema: CalendarEventWriteOutputSchema,
       annotations: writeToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = CalendarEventCreateSchema.parse(args);
-        const allowed = checkGroupAllowed(input.groupId);
-        if (!allowed.ok) {
-          return toolError(allowed.reason);
-        }
-        const request = buildCalendarCreateRequest(input);
-        const event = await createCalendarEvent(input.groupId, request);
-        const payload = {
-          status: 'created',
-          event: event ?? null,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
+    withToolErrors(async (args) => {
+      const input = CalendarEventCreateSchema.parse(args);
+      const allowed = checkGroupAllowed(input.groupId);
+      if (!allowed.ok) {
+        return toolError(allowed.reason);
       }
-    }
+      const request = buildCalendarCreateRequest(input);
+      const event = await createCalendarEvent(input.groupId, request);
+      return toolResult({
+        status: 'created',
+        event: event ?? null,
+      });
+    })
   );
 
   server.registerTool(
@@ -180,33 +138,24 @@ export function registerCuratedEventTools(server: McpServer): void {
       outputSchema: CalendarEventWriteOutputSchema,
       annotations: writeToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = CalendarEventUpdateSchema.parse(args);
-        const allowed = checkGroupAllowed(input.groupId);
-        if (!allowed.ok) {
-          return toolError(allowed.reason);
-        }
-        const request = buildCalendarUpdateRequest(input);
-        const event = await updateCalendarEvent(
-          input.groupId,
-          input.calendarId,
-          request,
-          input.targetKind
-        );
-        const payload = {
-          status: 'updated',
-          event: event ?? null,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
+    withToolErrors(async (args) => {
+      const input = CalendarEventUpdateSchema.parse(args);
+      const allowed = checkGroupAllowed(input.groupId);
+      if (!allowed.ok) {
+        return toolError(allowed.reason);
       }
-    }
+      const request = buildCalendarUpdateRequest(input);
+      const event = await updateCalendarEvent(
+        input.groupId,
+        input.calendarId,
+        request,
+        input.targetKind
+      );
+      return toolResult({
+        status: 'updated',
+        event: event ?? null,
+      });
+    })
   );
 
   server.registerTool(
@@ -217,63 +166,40 @@ export function registerCuratedEventTools(server: McpServer): void {
       outputSchema: CalendarEventWriteOutputSchema,
       annotations: writeToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = CalendarEventFollowSchema.parse(args);
-        const allowed = checkGroupAllowed(input.groupId);
-        if (!allowed.ok) {
-          return toolError(allowed.reason);
-        }
-        const event = await followCalendarEvent(input);
-        const payload = {
-          status: input.isFollowing ? 'followed' : 'unfollowed',
-          event: event ?? null,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
+    withToolErrors(async (args) => {
+      const input = CalendarEventFollowSchema.parse(args);
+      const allowed = checkGroupAllowed(input.groupId);
+      if (!allowed.ok) {
+        return toolError(allowed.reason);
       }
-    }
+      const event = await followCalendarEvent(input);
+      return toolResult({
+        status: input.isFollowing ? 'followed' : 'unfollowed',
+        event: event ?? null,
+      });
+    })
   );
 
   server.registerTool(
     toolName('vrchat.event.delete'),
     {
-      description:
-        'Check target kind and delete a group event.',
+      description: 'Check target kind and delete a group event.',
       inputSchema: CalendarEventDeleteSchema,
       outputSchema: CalendarEventWriteOutputSchema,
       annotations: destructiveToolAnnotations,
     },
-    async (args) => {
-      try {
-        const input = CalendarEventDeleteSchema.parse(args);
-        const allowed = checkGroupAllowed(input.groupId);
-        if (!allowed.ok) {
-          return toolError(allowed.reason);
-        }
-        const deletion = await deleteCalendarEvent(
-          input.groupId,
-          input.calendarId,
-          input.targetKind
-        );
-        const payload = {
-          status: 'deleted',
-          event: deletion.event,
-          result: deletion.result ?? null,
-        };
-        return {
-          content: textContent(JSON.stringify(payload, null, 2)),
-          structuredContent: payload as Record<string, unknown>,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        return toolError(message);
+    withToolErrors(async (args) => {
+      const input = CalendarEventDeleteSchema.parse(args);
+      const allowed = checkGroupAllowed(input.groupId);
+      if (!allowed.ok) {
+        return toolError(allowed.reason);
       }
-    }
+      const deletion = await deleteCalendarEvent(input.groupId, input.calendarId, input.targetKind);
+      return toolResult({
+        status: 'deleted',
+        event: deletion.event,
+        result: deletion.result ?? null,
+      });
+    })
   );
 }

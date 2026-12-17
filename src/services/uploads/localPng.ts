@@ -82,6 +82,45 @@ function fileSystemMessage(err: unknown): string {
   return err instanceof Error ? err.message : 'unknown filesystem error';
 }
 
+async function canonicalUploadRoot(
+  configuredRoot: string,
+  fileSystem: SecureFileSystemOps
+): Promise<CanonicalUploadRoot> {
+  if (!path.isAbsolute(configuredRoot)) {
+    throw new Error(`Upload root must be absolute: ${configuredRoot}`);
+  }
+  const lexical = path.normalize(configuredRoot);
+  let rootInfo: BigIntStats;
+  try {
+    rootInfo = await fileSystem.lstat(lexical);
+  } catch (err) {
+    throw new Error(`Upload root is unavailable (${fileSystemMessage(err)}): ${lexical}`);
+  }
+  if (rootInfo.isSymbolicLink()) {
+    throw new Error(`Upload root must not be a symbolic link or junction: ${lexical}`);
+  }
+  if (!rootInfo.isDirectory()) {
+    throw new Error(`Upload root is not a directory: ${lexical}`);
+  }
+  const canonical = path.normalize(await fileSystem.realpath(lexical));
+  const canonicalInfo = await fileSystem.stat(canonical);
+  if (!canonicalInfo.isDirectory()) {
+    throw new Error(`Canonical upload root is not a directory: ${lexical}`);
+  }
+  if (
+    rootInfo.dev === 0n ||
+    rootInfo.ino === 0n ||
+    canonicalInfo.dev === 0n ||
+    canonicalInfo.ino === 0n
+  ) {
+    throw new Error(`Upload root has no stable filesystem identity: ${lexical}`);
+  }
+  if (rootInfo.dev !== canonicalInfo.dev || rootInfo.ino !== canonicalInfo.ino) {
+    throw new Error(`Upload root changed during canonical resolution: ${lexical}`);
+  }
+  return { lexical, canonical, identity: canonicalInfo };
+}
+
 async function canonicalizeRoots(
   roots: string[],
   fileSystem: SecureFileSystemOps
@@ -94,39 +133,7 @@ async function canonicalizeRoots(
 
   const resolved: CanonicalUploadRoot[] = [];
   for (const configuredRoot of roots) {
-    if (!path.isAbsolute(configuredRoot)) {
-      throw new Error(`Upload root must be absolute: ${configuredRoot}`);
-    }
-    const lexical = path.normalize(configuredRoot);
-    let rootInfo: BigIntStats;
-    try {
-      rootInfo = await fileSystem.lstat(lexical);
-    } catch (err) {
-      throw new Error(`Upload root is unavailable (${fileSystemMessage(err)}): ${lexical}`);
-    }
-    if (rootInfo.isSymbolicLink()) {
-      throw new Error(`Upload root must not be a symbolic link or junction: ${lexical}`);
-    }
-    if (!rootInfo.isDirectory()) {
-      throw new Error(`Upload root is not a directory: ${lexical}`);
-    }
-    const canonical = path.normalize(await fileSystem.realpath(lexical));
-    const canonicalInfo = await fileSystem.stat(canonical);
-    if (!canonicalInfo.isDirectory()) {
-      throw new Error(`Canonical upload root is not a directory: ${lexical}`);
-    }
-    if (
-      rootInfo.dev === 0n ||
-      rootInfo.ino === 0n ||
-      canonicalInfo.dev === 0n ||
-      canonicalInfo.ino === 0n
-    ) {
-      throw new Error(`Upload root has no stable filesystem identity: ${lexical}`);
-    }
-    if (rootInfo.dev !== canonicalInfo.dev || rootInfo.ino !== canonicalInfo.ino) {
-      throw new Error(`Upload root changed during canonical resolution: ${lexical}`);
-    }
-    resolved.push({ lexical, canonical, identity: canonicalInfo });
+    resolved.push(await canonicalUploadRoot(configuredRoot, fileSystem));
   }
   return resolved;
 }
@@ -167,9 +174,7 @@ async function assertStableMatchedRoot(
   lexicalMatches: CanonicalUploadRoot[],
   fileSystem: SecureFileSystemOps
 ): Promise<void> {
-  const canonicalMatches = lexicalMatches.filter((root) =>
-    isWithin(root.canonical, canonicalPath)
-  );
+  const canonicalMatches = lexicalMatches.filter((root) => isWithin(root.canonical, canonicalPath));
   if (canonicalMatches.length === 0) {
     throw new Error('Image resolves outside uploads.allowedRoots.');
   }
@@ -181,7 +186,9 @@ async function assertStableMatchedRoot(
       // A missing or unreadable root cannot authorize the opened file.
     }
   }
-  throw new Error('The matched upload root changed before the image was opened; upload was refused.');
+  throw new Error(
+    'The matched upload root changed before the image was opened; upload was refused.'
+  );
 }
 
 async function readBoundedFile(handle: SecureFileHandle, expectedSize: bigint): Promise<Buffer> {
@@ -322,14 +329,8 @@ function assertBoundedImageData(state: PngScanState): void {
   }
 }
 
-function inspectChunk(
-  bytes: Buffer,
-  offset: number,
-  length: number,
-  type: string,
-  state: PngScanState
-): void {
-  if (!state.seenHeader && type !== 'IHDR') {
+function validateChunkType(type: string, seenHeader: boolean): void {
+  if (!seenHeader && type !== 'IHDR') {
     throw new Error('PNG must begin with an IHDR chunk.');
   }
   if (APNG_CHUNKS.has(type)) {
@@ -341,6 +342,16 @@ function inspectChunk(
   if (/^[A-Z]/.test(type) && !KNOWN_CRITICAL_CHUNKS.has(type)) {
     throw new Error(`PNG contains an unsupported critical chunk (${type}).`);
   }
+}
+
+function inspectChunk(
+  bytes: Buffer,
+  offset: number,
+  length: number,
+  type: string,
+  state: PngScanState
+): void {
+  validateChunkType(type, state.seenHeader);
 
   if (type === 'IHDR') {
     if (state.seenHeader || length !== 13) {
@@ -362,6 +373,18 @@ function inspectChunk(
       throw new Error('PNG contains an invalid IEND chunk.');
     }
     state.seenEnd = true;
+  }
+}
+
+function validateDecodedDimensions(bytes: Buffer, state: PngScanState): void {
+  try {
+    const decoded = decode(bytes, { checkCrc: true });
+    if (decoded.width !== state.width || decoded.height !== state.height) {
+      throw new Error('decoded dimensions do not match IHDR');
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'decoder rejected the image';
+    throw new Error(`PNG decoder rejected the image: ${message}`);
   }
 }
 
@@ -416,15 +439,7 @@ export function validateStaticPngBuffer(bytes: Buffer): { width: number; height:
 
   assertBoundedImageData(state);
 
-  try {
-    const decoded = decode(bytes, { checkCrc: true });
-    if (decoded.width !== state.width || decoded.height !== state.height) {
-      throw new Error('decoded dimensions do not match IHDR');
-    }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'decoder rejected the image';
-    throw new Error(`PNG decoder rejected the image: ${message}`);
-  }
+  validateDecodedDimensions(bytes, state);
 
   return { width: state.width, height: state.height };
 }

@@ -31,7 +31,7 @@ const EvalResultSchema = z.object({
         fact: z.string(),
         supported: z.boolean(),
         evidence: z.string().nullable(),
-      }),
+      })
     )
     .nullable(),
 });
@@ -86,6 +86,19 @@ function formatPromptPayload(request: EvalRequest): string {
   ].join('\n\n');
 }
 
+function outputChunkText(content: unknown[]): string | null {
+  for (const chunk of content) {
+    if (!chunk || typeof chunk !== 'object') continue;
+    const chunkRecord = chunk as Record<string, unknown>;
+    const text = chunkRecord.text;
+    const type = chunkRecord.type;
+    if ((type === 'output_text' || type === 'text') && typeof text === 'string') {
+      return text;
+    }
+  }
+  return null;
+}
+
 function extractOutputText(payload: unknown): string | null {
   if (!payload || typeof payload !== 'object') return null;
   const record = payload as Record<string, unknown>;
@@ -97,22 +110,15 @@ function extractOutputText(payload: unknown): string | null {
     if (!item || typeof item !== 'object') continue;
     const content = (item as Record<string, unknown>).content;
     if (!Array.isArray(content)) continue;
-    for (const chunk of content) {
-      if (!chunk || typeof chunk !== 'object') continue;
-      const chunkRecord = chunk as Record<string, unknown>;
-      const text = chunkRecord.text;
-      const type = chunkRecord.type;
-      if ((type === 'output_text' || type === 'text') && typeof text === 'string') {
-        return text;
-      }
-    }
+    const text = outputChunkText(content);
+    if (text !== null) return text;
   }
   return null;
 }
 
 export async function gradeWithOpenAI(
   config: EvalConfig,
-  request: EvalRequest,
+  request: EvalRequest
 ): Promise<EvalResult> {
   const apiKey = resolveOpenAIApiKey(config);
   const baseUrl = normalizeBaseUrl(config.apiBaseUrl);
@@ -154,9 +160,7 @@ export async function gradeWithOpenAI(
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(
-      `OpenAI response error (${response.status}): ${errorText.slice(0, 2000)}`,
-    );
+    throw new Error(`OpenAI response error (${response.status}): ${errorText.slice(0, 2000)}`);
   }
 
   const raw: unknown = await response.json();

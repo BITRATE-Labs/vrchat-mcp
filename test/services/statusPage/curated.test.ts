@@ -40,6 +40,29 @@ function mockFetchByUrl(routes: Record<string, MockRoute>): void {
   });
 }
 
+function healthyRoutes(
+  status: { description?: string } = {},
+  components: unknown[] = []
+): Record<string, MockRoute> {
+  return {
+    'https://status.vrchat.com/api/v2/summary.json': {
+      body: {
+        page: { name: 'VRChat' },
+        status: { indicator: 'none', ...status },
+        components,
+      },
+    },
+    'https://status.vrchat.com/api/v2/incidents/unresolved.json': { body: { incidents: [] } },
+    'https://status.vrchat.com/api/v2/incidents.json': { body: { incidents: [] } },
+    'https://status.vrchat.com/api/v2/scheduled-maintenances/active.json': {
+      body: { scheduled_maintenances: [] },
+    },
+    'https://status.vrchat.com/api/v2/scheduled-maintenances/upcoming.json': {
+      body: { scheduled_maintenances: [] },
+    },
+  };
+}
+
 function buildGraphRoutes(): Record<string, MockRoute> {
   return {
     'https://d31qqo63tn8lj0.cloudfront.net/visits.json': {
@@ -208,7 +231,11 @@ describe('status page curated service', () => {
       ...buildGraphRoutes(),
     });
 
-    const result = await getStatusPageOverview({ recentHours: 72, maxItems: 5, includeGraphs: true });
+    const result = await getStatusPageOverview({
+      recentHours: 72,
+      maxItems: 5,
+      includeGraphs: true,
+    });
 
     expect(result.status).toMatchObject({ up: false, indicator: 'critical' });
     expect(result.components).toMatchObject({ total: 2, nonOperational: 1 });
@@ -233,23 +260,7 @@ describe('status page curated service', () => {
   });
 
   it('omits graph calls by default', async () => {
-    mockFetchByUrl({
-      'https://status.vrchat.com/api/v2/summary.json': {
-        body: {
-          page: { name: 'VRChat' },
-          status: { indicator: 'none', description: 'All Systems Operational' },
-          components: [],
-        },
-      },
-      'https://status.vrchat.com/api/v2/incidents/unresolved.json': { body: { incidents: [] } },
-      'https://status.vrchat.com/api/v2/incidents.json': { body: { incidents: [] } },
-      'https://status.vrchat.com/api/v2/scheduled-maintenances/active.json': {
-        body: { scheduled_maintenances: [] },
-      },
-      'https://status.vrchat.com/api/v2/scheduled-maintenances/upcoming.json': {
-        body: { scheduled_maintenances: [] },
-      },
-    });
+    mockFetchByUrl(healthyRoutes({ description: 'All Systems Operational' }));
 
     const result = await getStatusPageOverview({});
 
@@ -259,24 +270,11 @@ describe('status page curated service', () => {
 
   it('adds note when optional endpoint fails', async () => {
     mockFetchByUrl({
-      'https://status.vrchat.com/api/v2/summary.json': {
-        body: {
-          page: { name: 'VRChat' },
-          status: { indicator: 'none' },
-          components: [],
-        },
-      },
-      'https://status.vrchat.com/api/v2/incidents/unresolved.json': { body: { incidents: [] } },
+      ...healthyRoutes(),
       'https://status.vrchat.com/api/v2/incidents.json': {
         body: { error: 'bad gateway' },
         status: 502,
         statusText: 'Bad Gateway',
-      },
-      'https://status.vrchat.com/api/v2/scheduled-maintenances/active.json': {
-        body: { scheduled_maintenances: [] },
-      },
-      'https://status.vrchat.com/api/v2/scheduled-maintenances/upcoming.json': {
-        body: { scheduled_maintenances: [] },
       },
     });
 
@@ -290,13 +288,7 @@ describe('status page curated service', () => {
     const oneHourAgo = new Date(now - 60 * 60 * 1000).toISOString();
 
     mockFetchByUrl({
-      'https://status.vrchat.com/api/v2/summary.json': {
-        body: {
-          page: { name: 'VRChat' },
-          status: { indicator: 'none' },
-          components: [],
-        },
-      },
+      ...healthyRoutes(),
       'https://status.vrchat.com/api/v2/incidents/unresolved.json': {
         body: { error: 'bad gateway' },
         status: 502,
@@ -320,12 +312,6 @@ describe('status page curated service', () => {
           ],
         },
       },
-      'https://status.vrchat.com/api/v2/scheduled-maintenances/active.json': {
-        body: { scheduled_maintenances: [] },
-      },
-      'https://status.vrchat.com/api/v2/scheduled-maintenances/upcoming.json': {
-        body: { scheduled_maintenances: [] },
-      },
     });
 
     const result = await getStatusPageOverview({ includeGraphs: false });
@@ -338,26 +324,12 @@ describe('status page curated service', () => {
   });
 
   it('counts only successfully mapped components in total', async () => {
-    mockFetchByUrl({
-      'https://status.vrchat.com/api/v2/summary.json': {
-        body: {
-          page: { name: 'VRChat' },
-          status: { indicator: 'none' },
-          components: [
-            { id: 'cmp_ok', name: 'API', status: 'operational' },
-            { id: 'cmp_bad', status: 'major_outage' },
-          ],
-        },
-      },
-      'https://status.vrchat.com/api/v2/incidents/unresolved.json': { body: { incidents: [] } },
-      'https://status.vrchat.com/api/v2/incidents.json': { body: { incidents: [] } },
-      'https://status.vrchat.com/api/v2/scheduled-maintenances/active.json': {
-        body: { scheduled_maintenances: [] },
-      },
-      'https://status.vrchat.com/api/v2/scheduled-maintenances/upcoming.json': {
-        body: { scheduled_maintenances: [] },
-      },
-    });
+    mockFetchByUrl(
+      healthyRoutes({}, [
+        { id: 'cmp_ok', name: 'API', status: 'operational' },
+        { id: 'cmp_bad', status: 'major_outage' },
+      ])
+    );
 
     const result = await getStatusPageOverview({ includeGraphs: false });
 
@@ -388,23 +360,7 @@ describe('status page curated service', () => {
   });
 
   it('caches assembled overview for identical inputs', async () => {
-    mockFetchByUrl({
-      'https://status.vrchat.com/api/v2/summary.json': {
-        body: {
-          page: { name: 'VRChat' },
-          status: { indicator: 'none', description: 'All Systems Operational' },
-          components: [],
-        },
-      },
-      'https://status.vrchat.com/api/v2/incidents/unresolved.json': { body: { incidents: [] } },
-      'https://status.vrchat.com/api/v2/incidents.json': { body: { incidents: [] } },
-      'https://status.vrchat.com/api/v2/scheduled-maintenances/active.json': {
-        body: { scheduled_maintenances: [] },
-      },
-      'https://status.vrchat.com/api/v2/scheduled-maintenances/upcoming.json': {
-        body: { scheduled_maintenances: [] },
-      },
-    });
+    mockFetchByUrl(healthyRoutes({ description: 'All Systems Operational' }));
 
     const first = await getStatusPageOverview({
       includeGraphs: false,

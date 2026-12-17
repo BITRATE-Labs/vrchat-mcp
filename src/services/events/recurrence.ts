@@ -16,18 +16,22 @@ function isLocalDateTime(value: string): boolean {
     date.getUTCSeconds() === second
   );
 }
+function validateTimezone(timezone: string) {
+  if (!(timezone.includes('/') || timezone === 'UTC'))
+    throw new Error('Use a named timezone such as America/Indiana/Indianapolis.');
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: timezone });
+  } catch {
+    throw new Error('The recurrence timezone is not recognized.');
+  }
+}
+
 export function validateRecurrence(
   input: unknown
 ): z.infer<typeof schemas.CalendarEventRecurrence> {
   const value = schemas.CalendarEventRecurrence.strict().parse(input);
   if (value.end !== undefined) schemas.CalendarEventRecurrenceEnd.strict().parse(value.end);
-  if (!(value.timezone.includes('/') || value.timezone === 'UTC'))
-    throw new Error('Use a named timezone such as America/Indiana/Indianapolis.');
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: value.timezone });
-  } catch {
-    throw new Error('The recurrence timezone is not recognized.');
-  }
+  validateTimezone(value.timezone);
   if (value.daysOfWeek !== undefined && value.frequency !== 'weekly')
     throw new Error('daysOfWeek is only supported for weekly recurrence.');
   if (value.daysOfWeek && new Set(value.daysOfWeek).size !== value.daysOfWeek.length)

@@ -1,16 +1,8 @@
+import { parseNumber, jsonResource } from './common.js';
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { friendsChangeStore } from '../services/friends/changes.js';
 
 export const FRIENDS_CHANGES_URI = 'vrchat://friends/changes';
-
-function parseNumber(value: unknown, fallback: number): number {
-  if (Array.isArray(value)) return parseNumber(value[0], fallback);
-  if (typeof value === 'string') {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed) && parsed >= 0) return Math.floor(parsed);
-  }
-  return fallback;
-}
 
 export function registerFriendsChangesResource(server: McpServer): void {
   const template = new ResourceTemplate(`${FRIENDS_CHANGES_URI}{?after,limit}`, {
@@ -37,15 +29,7 @@ export function registerFriendsChangesResource(server: McpServer): void {
         changedIds: snapshot.changedIds,
         events: snapshot.events,
       };
-      return {
-        contents: [
-          {
-            uri: uri.toString(),
-            mimeType: 'application/json',
-            text: JSON.stringify(payload, null, 2),
-          },
-        ],
-      };
-    },
+      return jsonResource(uri, payload);
+    }
   );
 }

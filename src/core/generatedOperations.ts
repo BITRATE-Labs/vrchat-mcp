@@ -1,3 +1,4 @@
+import { getText, rawOperation } from './rawOperation.js';
 import { getConfig } from '../config/index.js';
 import { toolName } from '../utils/toolNames.js';
 import { getCuratedReadToolName, getCuratedWriteToolName } from './generatedToolOverrides.js';
@@ -49,14 +50,6 @@ export interface GeneratedOperationListResult {
 
 const DEFAULT_LIMIT = 250;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
-}
-
-function getText(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value : undefined;
-}
-
 export function generatedOperationKind(op: OperationDef): GeneratedOperationKind {
   if (op.method === 'GET') return 'read';
   if (op.method === 'DELETE') return 'delete';
@@ -67,16 +60,6 @@ export function generatedToolName(kind: GeneratedOperationKind): string {
   if (kind === 'read') return toolName('vrchat.read');
   if (kind === 'delete') return toolName('vrchat.delete');
   return toolName('vrchat.write');
-}
-
-function rawOperation(raw: unknown, op: OperationDef): Record<string, unknown> | undefined {
-  if (!isRecord(raw)) return undefined;
-  const paths = raw.paths;
-  if (!isRecord(paths)) return undefined;
-  const pathItem = paths[op.path];
-  if (!isRecord(pathItem)) return undefined;
-  const methodEntry = pathItem[op.method.toLowerCase()];
-  return isRecord(methodEntry) ? methodEntry : undefined;
 }
 
 export function getGeneratedOperationInfo(op: OperationDef): GeneratedOperationInfo {
@@ -173,8 +156,7 @@ export async function getAvailableGeneratedOperationIds(
   return new Set(
     operations
       .filter(
-        (operation) =>
-          operation.kind === kind && operation.generatedToolStatus === 'available'
+        (operation) => operation.kind === kind && operation.generatedToolStatus === 'available'
       )
       .map((operation) => operation.operationId)
   );

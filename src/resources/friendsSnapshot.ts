@@ -1,16 +1,8 @@
+import { parseNumber, jsonResource } from './common.js';
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { fetchFriendsWithMeta } from '../services/friends/fetch.js';
 
 export const FRIENDS_SNAPSHOT_URI = 'vrchat://friends/snapshot';
-
-function parseNumber(value: unknown, fallback: number): number {
-  if (Array.isArray(value)) return parseNumber(value[0], fallback);
-  if (typeof value === 'string') {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed) && parsed >= 0) return Math.floor(parsed);
-  }
-  return fallback;
-}
 
 function parseBoolean(value: unknown, fallback: boolean): boolean {
   if (Array.isArray(value)) return parseBoolean(value[0], fallback);
@@ -28,9 +20,12 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 export function registerFriendsSnapshotResource(server: McpServer): void {
-  const template = new ResourceTemplate(`${FRIENDS_SNAPSHOT_URI}{?includeOffline,pageSize,maxPages}`, {
-    list: undefined,
-  });
+  const template = new ResourceTemplate(
+    `${FRIENDS_SNAPSHOT_URI}{?includeOffline,pageSize,maxPages}`,
+    {
+      list: undefined,
+    }
+  );
 
   server.registerResource(
     'vrchat_friends_snapshot',
@@ -43,17 +38,17 @@ export function registerFriendsSnapshotResource(server: McpServer): void {
     async (uri, variables) => {
       const includeOffline = parseBoolean(
         variables.includeOffline ?? uri.searchParams.get('includeOffline'),
-        true,
+        true
       );
       const pageSize = clamp(
         parseNumber(variables.pageSize ?? uri.searchParams.get('pageSize'), 100),
         1,
-        100,
+        100
       );
       const maxPages = clamp(
         parseNumber(variables.maxPages ?? uri.searchParams.get('maxPages'), 200),
         1,
-        500,
+        500
       );
 
       const { friends, meta } = await fetchFriendsWithMeta({
@@ -74,15 +69,7 @@ export function registerFriendsSnapshotResource(server: McpServer): void {
         friends,
       };
 
-      return {
-        contents: [
-          {
-            uri: uri.toString(),
-            mimeType: 'application/json',
-            text: JSON.stringify(payload, null, 2),
-          },
-        ],
-      };
-    },
+      return jsonResource(uri, payload);
+    }
   );
 }

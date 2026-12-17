@@ -1,3 +1,4 @@
+import { mockMemo } from '../../fixtures/vrcx-memo.js';
 import { describe, it, expect, vi } from 'vitest';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { FakeServer } from '../../helpers/fake-server.js';
@@ -35,12 +36,7 @@ describe('curated avatar tools', () => {
       stale: false,
       avatar: { id: 'avtr_1', name: 'Mock Avatar' },
     });
-    vi.mocked(getVrcxAvatarMemo).mockResolvedValue({
-      ok: true,
-      avatarId: 'avtr_1',
-      editedAt: '2026-01-01T00:00:00.000Z',
-      memo: 'hello',
-    });
+    vi.mocked(getVrcxAvatarMemo).mockResolvedValue(mockMemo({ avatarId: 'avtr_1' }, 'hello'));
 
     const server = new FakeServer();
     registerCuratedAvatarTools(server as unknown as McpServer);
