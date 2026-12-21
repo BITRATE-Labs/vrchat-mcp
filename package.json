@@ -112,7 +112,7 @@
     "openapi-zod-client": "^1.18.3",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "vitest": "^4.1.12"
   },
   "dependencies": {
